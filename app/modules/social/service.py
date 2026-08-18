@@ -323,3 +323,99 @@ async def nudge(
     session.add(Nudge(from_user_id=viewer.id, to_user_id=target_id, tone=tone, note=note))
     await session.flush()
     return target
+
+
+async def profile(session: AsyncSession, viewer: User, target_id: str) -> dict:
+    """A friend's profile plus the relationship context the screen shows."""
+    target = await session.get(User, target_id)
+    if target is None or not target.is_active:
+        raise NotFound("That person no longer exists.")
+    if await is_blocked_either_way(session, viewer.id, target_id):
+        # Mutual invisibility means "does not exist", not "you are blocked".
+        raise NotFound("That person no longer exists.")
+
+    from app.modules.feed.models import Post
+    from app.modules.tasks.models import Task, TaskCompletion
+
+    following = await is_following(session, viewer.id, target_id)
+    follows_you = await is_following(session, target_id, viewer.id)
+
+    last = await session.execute(
+        select(func.max(TaskCompletion.completed_at)).where(
+            TaskCompletion.user_id == target_id, TaskCompletion.reversed_at.is_(None)
+        )
+    )
+    last_completion = last.scalar()
+    quiet_days = (utcnow() - last_completion).days if last_completion is not None else None
+
+    shared = await session.execute(
+        select(Task).where(
+            Task.user_id == viewer.id,
+            Task.shared_with_user_id == target_id,
+            Task.completed.is_(False),
+        )
+    )
+    shared_task = shared.scalars().first()
+
+    proof = await session.execute(
+        select(Post)
+        .where(Post.author_id == target_id, Post.photo_url.is_not(None), Post.deleted_at.is_(None))
+        .order_by(Post.created_at.desc())
+        .limit(3)
+    )
+    recent_proof = [
+        {"post_id": p.id, "url": p.photo_url, "blurhash": p.photo_blurhash} for p in proof.scalars()
+    ]
+
+    return {
+        "user": target,
+        "following": following,
+        "follows_you": follows_you,
+        "shared_task": (
+            {"id": shared_task.id, "title": shared_task.title} if shared_task else None
+        ),
+        "quiet_days": quiet_days,
+        # Gates the nudge affordance: a streak is at risk once a day has passed
+        # with nothing done.
+        "streak_at_risk": bool(target.streak > 0 and (quiet_days or 0) >= 1),
+        "recent_proof": recent_proof,
+    }
+
+
+async def nudge_with_side_effects(
+    session: AsyncSession, viewer: User, target_id: str, tone: str, note: str | None
+) -> dict:
+    from datetime import timedelta as _timedelta
+
+    from app.core import gamification
+    from app.core.timezones import local_today
+    from app.modules.tasks.enums import CategoryKey
+    from app.modules.tasks.models import Task
+
+    target = await nudge(session, viewer, target_id, tone, note)
+
+    task = None
+    if tone == "join":
+        # "join" creates a shared task on BOTH lists for tomorrow. One row per
+        # person: completing yours does not complete theirs.
+        title = f"Together with {viewer.name.split(' ')[0]}"
+        xp = gamification.base_xp_for(CategoryKey.social, False)
+        for owner, partner, label in (
+            (viewer, target, f"Together with {target.name.split(' ')[0]}"),
+            (target, viewer, title),
+        ):
+            row = Task(
+                user_id=owner.id,
+                title=label,
+                category=CategoryKey.social.value,
+                xp=xp,
+                scheduled_on=local_today(owner.timezone) + _timedelta(days=1),
+                all_day=True,
+                shared_with_user_id=partner.id,
+            )
+            session.add(row)
+            if owner.id == viewer.id:
+                task = row
+        await session.flush()
+
+    return {"target": target, "task": task}

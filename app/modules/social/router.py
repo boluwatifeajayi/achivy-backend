@@ -1,0 +1,120 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response, status
+
+from app.core.deps import CurrentUser, DbSession
+from app.core.errors import NotFound
+from app.modules.social import service
+from app.modules.social.schemas import (
+    ContactsMatchIn,
+    FollowOut,
+    FollowRequestOut,
+    NudgeIn,
+    NudgeOut,
+    ProfileOut,
+)
+from app.modules.users.schemas import UserOut
+
+router = APIRouter(tags=["social"])
+
+
+@router.get("/users", response_model=list[UserOut])
+async def search_users(
+    user: CurrentUser,
+    session: DbSession,
+    q: Annotated[str, Query(min_length=1, max_length=60)],
+) -> list[UserOut]:
+    """Find friends. Blocked users never appear, in either direction."""
+    found = await service.search(session, user, q)
+    return [UserOut.from_user(u, viewer=user) for u in found]
+
+
+@router.get("/users/requests", response_model=list[FollowRequestOut])
+async def list_follow_requests(user: CurrentUser, session: DbSession) -> list[FollowRequestOut]:
+    """Pending requests on a private account.
+
+    Not in the contract, which returns status "requested" and then offers no
+    way to approve one. Contract gap.
+    """
+    requesters = await service.pending_requests(session, user)
+    return [FollowRequestOut(user=UserOut.from_user(u, viewer=user)) for u in requesters]
+
+
+@router.get("/users/{user_id}", response_model=ProfileOut)
+async def get_profile(user_id: str, user: CurrentUser, session: DbSession) -> ProfileOut:
+    profile = await service.profile(session, user, user_id)
+    return ProfileOut(
+        user=UserOut.from_user(
+            profile["user"],
+            viewer=user,
+            following=profile["following"],
+            follows_you=profile["follows_you"],
+        ),
+        shared_task=profile["shared_task"],
+        quiet_days=profile["quiet_days"],
+        streak_at_risk=profile["streak_at_risk"],
+        recent_proof=profile["recent_proof"],
+    )
+
+
+@router.post("/users/{user_id}/follow", response_model=FollowOut)
+async def follow_user(user_id: str, user: CurrentUser, session: DbSession) -> FollowOut:
+    """Following a private account creates a request instead."""
+    return FollowOut(**await service.follow(session, user, user_id))
+
+
+@router.delete("/users/{user_id}/follow", response_model=FollowOut)
+async def unfollow_user(user_id: str, user: CurrentUser, session: DbSession) -> FollowOut:
+    return FollowOut(**await service.unfollow(session, user, user_id))
+
+
+@router.post("/users/{user_id}/follow/respond", response_model=FollowOut)
+async def respond_to_follow_request(
+    user_id: str, user: CurrentUser, session: DbSession, accept: bool = Query(True)
+) -> FollowOut:
+    """Approve or decline a pending request. Contract gap."""
+    result = await service.respond_to_request(session, user, user_id, accept)
+    return FollowOut(
+        following=False, status="not_following", follower_count=result["follower_count"]
+    )
+
+
+@router.post("/users/{user_id}/nudge", response_model=NudgeOut)
+async def nudge_user(
+    user_id: str, payload: NudgeIn, user: CurrentUser, session: DbSession
+) -> NudgeOut:
+    """One per recipient per 24 hours. Left open, this is a harassment vector."""
+    result = await service.nudge_with_side_effects(
+        session, user, user_id, payload.tone, payload.note
+    )
+    return NudgeOut(
+        sent_to=UserOut.from_user(result["target"], viewer=user),
+        tone=payload.tone,
+        task=result["task"],
+    )
+
+
+@router.post("/users/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
+async def block_user(user_id: str, user: CurrentUser, session: DbSession) -> Response:
+    await service.block(session, user, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/users/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
+async def unblock_user(user_id: str, user: CurrentUser, session: DbSession) -> Response:
+    await service.unblock(session, user, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/contacts/match", response_model=list[UserOut])
+async def match_contacts(
+    payload: ContactsMatchIn, user: CurrentUser, session: DbSession
+) -> list[UserOut]:
+    """Hashed identifiers only. Unmatched hashes are never stored."""
+    matched = await service.match_contacts(
+        session, user, payload.phone_hashes, payload.email_hashes
+    )
+    return [UserOut.from_user(u, viewer=user) for u in matched]
+
+
+__all__ = ["router", "NotFound"]
