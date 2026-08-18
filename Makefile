@@ -63,7 +63,10 @@ ws-check: ## Manual realtime check (starts the api with WS_ENABLED=true)
 	@sleep 6
 	$(COMPOSE) run --rm api python scripts/ws_check.py
 
+deploy: ## Deploy to Cloud Run (needs gcloud auth)
+	./scripts/deploy.sh
+
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check emails ws-check psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check emails ws-check deploy psql smoke
