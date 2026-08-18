@@ -29,9 +29,9 @@ async def make_post(client, auth, title="Run 5k"):
     task = (
         await client.post("/v1/tasks", json={"title": title, "category": "fitness"}, headers=auth)
     ).json()
-    return (
-        await client.post(f"/v1/tasks/{task['id']}/complete", json={}, headers=auth)
-    ).json()["post"]
+    return (await client.post(f"/v1/tasks/{task['id']}/complete", json={}, headers=auth)).json()[
+        "post"
+    ]
 
 
 async def inbox(client, auth):
@@ -94,7 +94,8 @@ async def test_the_same_person_liking_twice_counts_once(client, registered, theo
     await client.delete(f"/v1/posts/{post['id']}/like", headers=theo["auth"])
     await client.post(f"/v1/posts/{post['id']}/like", headers=theo["auth"])
 
-    row = [n for n in (await inbox(client, registered["auth"]))["data"] if n["type"] == "post_reaction"][0]
+    page = await inbox(client, registered["auth"])
+    row = next(n for n in page["data"] if n["type"] == "post_reaction")
     assert row["actorCount"] == 1
 
 
@@ -145,7 +146,8 @@ async def test_no_followers_means_no_fanout(client, registered):
 async def test_your_own_badges_notify_you(client, registered):
     await make_post(client, registered["auth"])
 
-    badges = [n for n in (await inbox(client, registered["auth"]))["data"] if n["type"] == "badge_earned"]
+    page = await inbox(client, registered["auth"])
+    badges = [n for n in page["data"] if n["type"] == "badge_earned"]
 
     assert badges
     assert badges[0]["target"]["type"] == "badge"
@@ -167,8 +169,12 @@ async def test_a_climb_invitation_notifies_the_partner(client, registered, theo)
     await client.post(
         "/v1/climbs",
         json={
-            "title": "Half marathon", "category": "fitness", "target": 40,
-            "unit": "runs", "visibility": "partner", "partnerUserId": theo["user"]["id"],
+            "title": "Half marathon",
+            "category": "fitness",
+            "target": 40,
+            "unit": "runs",
+            "visibility": "partner",
+            "partnerUserId": theo["user"]["id"],
         },
         headers=registered["auth"],
     )
@@ -183,8 +189,12 @@ async def test_a_partner_logging_notifies_the_other_side(client, registered, the
         await client.post(
             "/v1/climbs",
             json={
-                "title": "Half marathon", "category": "fitness", "target": 40,
-                "unit": "runs", "visibility": "partner", "partnerUserId": theo["user"]["id"],
+                "title": "Half marathon",
+                "category": "fitness",
+                "target": 40,
+                "unit": "runs",
+                "visibility": "partner",
+                "partnerUserId": theo["user"]["id"],
             },
             headers=registered["auth"],
         )
@@ -319,10 +329,14 @@ async def test_push_payload_carries_the_routing_pair(client, registered, theo, s
 
     await client.post(f"/v1/users/{registered['user']['id']}/follow", headers=theo["auth"])
     row = (
-        await session.execute(
-            select(Notification).where(Notification.user_id == registered["user"]["id"])
+        (
+            await session.execute(
+                select(Notification).where(Notification.user_id == registered["user"]["id"])
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
 
     payload = build(row, "Theo followed you", "Say hello", badge=3)[0]
 
@@ -335,11 +349,11 @@ async def test_push_payload_carries_the_routing_pair(client, registered, theo, s
 
 
 async def test_nothing_is_actually_sent_in_development(client, registered, theo, session):
-    from app.adapters.push import get_push_sender
-    from app.modules.notifications.push import dispatch
     from sqlalchemy import select
 
+    from app.adapters.push import get_push_sender
     from app.modules.notifications.models import Notification
+    from app.modules.notifications.push import dispatch
 
     await client.post(
         "/v1/me/push-token",
@@ -348,10 +362,14 @@ async def test_nothing_is_actually_sent_in_development(client, registered, theo,
     )
     await client.post(f"/v1/users/{registered['user']['id']}/follow", headers=theo["auth"])
     row = (
-        await session.execute(
-            select(Notification).where(Notification.user_id == registered["user"]["id"])
+        (
+            await session.execute(
+                select(Notification).where(Notification.user_id == registered["user"]["id"])
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
 
     sender = get_push_sender()
     sender.sent.clear()
