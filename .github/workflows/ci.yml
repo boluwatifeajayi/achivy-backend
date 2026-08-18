@@ -56,7 +56,15 @@ jobs:
           alembic upgrade head
 
       - name: Tests
-        run: pytest -q
+        # 70 is just under where the suite actually sits, so this catches a
+        # regression rather than being an aspiration that fails on day one.
+        # Ratchet it up as the untested paths (OAuth, Expo, the WS transport)
+        # get real coverage.
+        run: |
+          pytest -q \
+            --cov=app/modules --cov=app/core \
+            --cov-report=term-missing:skip-covered \
+            --cov-fail-under=70
 
   image:
     runs-on: ubuntu-latest
@@ -76,3 +84,91 @@ jobs:
             echo "::error::image is ${MB}MB, over the 400MB budget"
             exit 1
           fi
+
+  deploy:
+    # Only from main, and only once the tests and the image build have passed.
+    # A green build is the entry condition for touching production.
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write   # required to mint the OIDC token for Google
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          # Workload Identity Federation: GitHub proves who it is with a
+          # short-lived OIDC token, so there is no JSON key to leak. The
+          # provider only trusts this one repository.
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Migrate
+        # Before the new image serves traffic, and against the DIRECT Neon host:
+        # PgBouncer in transaction mode breaks some DDL.
+        env:
+          DATABASE_URL_SYNC: ${{ secrets.DATABASE_URL_SYNC }}
+        run: |
+          pip install -r requirements.txt
+          alembic upgrade head
+
+      - name: Build and push
+        run: |
+          gcloud auth configure-docker ${{ vars.GCP_REGION }}-docker.pkg.dev --quiet
+          IMAGE=${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.ARTIFACT_REGISTRY_REPO }}/${{ vars.CLOUD_RUN_SERVICE }}
+          docker build --target runtime -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+
+      - name: Deploy
+        run: |
+          gcloud run deploy ${{ vars.CLOUD_RUN_SERVICE }} \
+            --image=${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.ARTIFACT_REGISTRY_REPO }}/${{ vars.CLOUD_RUN_SERVICE }}:${{ github.sha }} \
+            --region=${{ vars.GCP_REGION }} \
+            --service-account=${{ vars.CLOUD_RUN_SERVICE_ACCOUNT }} \
+            --set-secrets=/secrets/env=achivy-env:latest \
+            --min-instances=0 --max-instances=2 \
+            --cpu=1 --memory=512Mi --concurrency=80 --timeout=300 \
+            --allow-unauthenticated --quiet
+
+      - name: Smoke test, and roll back if it fails
+        run: |
+          URL=$(gcloud run services describe ${{ vars.CLOUD_RUN_SERVICE }} \
+                --region=${{ vars.GCP_REGION }} --format='value(status.url)')
+          echo "deployed: $URL"
+          sleep 5
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /tmp/health.json -w '%{http_code}' "$URL/health" || true)
+            [ "$code" = "200" ] && break
+            echo "attempt $attempt: HTTP $code"; sleep 10
+          done
+          cat /tmp/health.json; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::health check failed, rolling back to the previous revision"
+            PREV=$(gcloud run revisions list --service=${{ vars.CLOUD_RUN_SERVICE }} \
+                   --region=${{ vars.GCP_REGION }} --format='value(name)' \
+                   --sort-by=~metadata.creationTimestamp | sed -n 2p)
+            if [ -n "$PREV" ]; then
+              gcloud run services update-traffic ${{ vars.CLOUD_RUN_SERVICE }} \
+                --region=${{ vars.GCP_REGION }} --to-revisions="$PREV=100" --quiet
+              echo "rolled back to $PREV"
+            fi
+            exit 1
+          fi
+          curl -sf "$URL/v1/legal/terms" >/dev/null && echo "legal docs: ok"

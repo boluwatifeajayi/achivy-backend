@@ -148,7 +148,11 @@ step "Point the app at its own URL"
 if grep -q 'REPLACE-AFTER-FIRST-DEPLOY' "$ENV_FILE"; then
   sed -i '' "s|https://REPLACE-AFTER-FIRST-DEPLOY.run.app|${URL}|" "$ENV_FILE"
   gcloud secrets versions add "$SECRET" --data-file="$ENV_FILE" --quiet >/dev/null
-  gcloud run services update "$SERVICE" --region="$REGION" --quiet >/dev/null
+  # A :latest secret is resolved when a revision is CREATED, not on every
+  # read, so a new secret version needs a new revision or the old values keep
+  # serving. A label change is enough to force one.
+  gcloud run services update "$SERVICE" --region="$REGION" \
+    --update-labels="secret-rev=$(date +%s)" --quiet >/dev/null
   echo "  API_BASE_URL set to ${URL}"
 fi
 
