@@ -12,14 +12,34 @@ made; [`../.env.example`](../.env.example) is the full variable reference.
 
 ## Status — what is live
 
+**Deployed:** https://achivy-api-649643871852.us-central1.run.app
+
 | | Value |
 |---|---|
-| GCP project | `robotic-haven-382822` (display name "achivy") |
-| Organisation | `javeln2026-org` (`1072293330071`) — reachable from javeln2026@gmail.com and bolu4good@gmail.com |
-| Bucket | `achivy-media`, us-central1, public read **verified** by anonymous request |
-| Neon | connected; 44 tables migrated and seeded |
-| Resend | credentials work, but **restricted to bolu4good@gmail.com** — see below |
-| gcloud | 580.0.0 installed; **`gcloud auth login` still outstanding** |
+| GCP project | `achivy-prod` (number `649643871852`), owner javeln2026@gmail.com |
+| Organisation | `javeln2026-org` (`1072293330071`) |
+| Region | `us-central1` |
+| Bucket | `achivy-media-prod` — public **get**, no **list** |
+| Cloud Run | `achivy-api`, min 0 / max 2, 512Mi, secret mounted at `/secrets/env` |
+| Scheduler | `achivy-hourly` / `achivy-daily` / `achivy-weekly`, verified firing |
+| Budget | $1 with alerts at 50 / 90 / 100% |
+| Neon | 44 tables migrated and seeded |
+| Email | **restricted to bolu4good@gmail.com** — see below |
+
+`robotic-haven-382822` under bolu4good@gmail.com is **abandoned**. Its
+`achivy-media` and `achivy-media-dev` buckets can be deleted from that account.
+
+### Two things this deploy taught us
+
+**`roles/owner` did not grant GCS access on this org.** Creating the bucket
+worked, then `buckets.get` and `buckets.getIamPolicy` were both denied for the
+project owner. An explicit `roles/storage.admin` at project level fixed it
+instantly. The deploy script now grants it rather than assuming owner is enough.
+
+**`roles/storage.objectViewer` on allUsers leaks a listing.** It includes
+`storage.objects.list`, so anyone could enumerate every proof photo in one
+request. The bucket uses `roles/storage.legacyObjectReader`, which grants get
+without list — verified: object fetch 200, bucket listing 401.
 
 ### The email restriction is a domain gate, not an approval queue
 

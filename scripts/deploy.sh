@@ -8,11 +8,11 @@
 #   ./scripts/deploy.sh
 set -euo pipefail
 
-PROJECT=robotic-haven-382822
+PROJECT=achivy-prod
 REGION=us-central1
 SERVICE=achivy-api
 REPO=achivy
-BUCKET=achivy-media
+BUCKET=achivy-media-prod
 SECRET=achivy-env
 ENV_FILE=.env.production
 
@@ -60,6 +60,13 @@ for pair in "achivy-run:Cloud Run runtime" "achivy-deployer:GitHub deployer" "ac
 done
 
 step "IAM"
+# roles/owner did not grant GCS access on this org: creating the bucket worked,
+# then buckets.get and buckets.getIamPolicy were both denied. An explicit
+# storage.admin at project level fixed it immediately, so it is granted here
+# rather than assumed.
+ADMIN=$(gcloud config get-value account)
+gcloud projects add-iam-policy-binding "$PROJECT" \
+  --member="user:${ADMIN}" --role="roles/storage.admin" --quiet >/dev/null 2>&1 || true
 # The runtime account gets the narrowest set that still works: read its own
 # secret, write its own bucket, write logs. No project-wide storage or secret
 # access, so the next service deployed here inherits nothing.
@@ -160,7 +167,7 @@ create_job() {
     --uri="${URL}/v1/internal/jobs/tick?scope=${scope}" \
     --http-method=POST \
     --oidc-service-account-email="$SCHED_SA" \
-    --update-headers="X-Internal-Token=${JOB_TOKEN}" \
+    --headers="X-Internal-Token=${JOB_TOKEN}" \
     --attempt-deadline=300s --quiet
 }
 create_job achivy-hourly "0 * * * *"  hourly
