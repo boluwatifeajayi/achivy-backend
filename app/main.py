@@ -61,6 +61,7 @@ register_error_handlers(app)
 # uptime check, not part of the API the client talks to.
 from app.modules.auth.router import account_router  # noqa: E402
 from app.modules.auth.router import router as auth_router  # noqa: E402
+from app.modules.climbs.router import router as climbs_router  # noqa: E402
 from app.modules.health.router import router as health_router  # noqa: E402
 from app.modules.media.router import router as media_router  # noqa: E402
 from app.modules.tasks.router import router as tasks_router  # noqa: E402
@@ -74,3 +75,4 @@ app.include_router(account_router, prefix=API_PREFIX)
 app.include_router(users_router, prefix=API_PREFIX)
 app.include_router(tasks_router, prefix=API_PREFIX)
 app.include_router(media_router, prefix=API_PREFIX)
+app.include_router(climbs_router, prefix=API_PREFIX)

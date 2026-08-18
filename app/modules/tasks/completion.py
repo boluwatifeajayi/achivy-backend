@@ -135,6 +135,33 @@ async def complete_task(
         session.add(post)
         await session.flush()
 
+    # --- climb ----------------------------------------------------------
+    climb_out = None
+    if task.climb_id:
+        from app.modules.climbs import service as climbs
+
+        try:
+            logged = await climbs.log_session(
+                session,
+                user,
+                task.climb_id,
+                amount=1,
+                source="task",
+                task_id=task.id,
+                logged_at=moment,
+            )
+            climb = logged["climb"]
+            climb_out = {
+                "id": climb.id,
+                "current": climb.current,
+                "target": climb.target,
+                "milestoneReached": logged["milestone_reached"],
+            }
+        except AppError as exc:
+            # A task pointing at a deleted or foreign climb must not block the
+            # completion itself.
+            log.warning("climb increment skipped for task %s: %s", task.id, exc.code)
+
     total_completions = user.goals_completed
     badges = await progress.award_badges(
         session,
@@ -174,8 +201,7 @@ async def complete_task(
             "leveled_up": user.level > previous_level,
         },
         "streak": streak,
-        # Climbs land in phase 5; null until then rather than invented.
-        "climb": None,
+        "climb": climb_out,
         "badges_earned": badges,
     }
 
@@ -201,6 +227,10 @@ async def uncomplete_task(session: AsyncSession, user: User, task_id: str) -> di
     user.coins = max(0, user.coins - completion.coins_awarded)
     user.goals_completed = max(0, user.goals_completed - 1)
     user.level = gamification.level_for_xp(user.xp)
+
+    from app.modules.climbs import service as climbs
+
+    await climbs.reverse_session(session, task.id)
 
     if completion.post_id:
         post = await session.get(Post, completion.post_id)
