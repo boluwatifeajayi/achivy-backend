@@ -1,4 +1,5 @@
 import datetime as dt
+from typing import Literal
 
 from pydantic import Field
 
@@ -61,3 +62,69 @@ class UpdateTaskIn(Schema):
     share_to_feed: bool | None = None
     climb_id: str | None = None
     date: dt.date | None = None
+
+
+# --------------------------------------------------------------------------
+# Completion
+# --------------------------------------------------------------------------
+
+
+class CompleteTaskIn(Schema):
+    completed_at: dt.datetime | None = None
+    media_id: str | None = None
+    caption: str | None = Field(default=None, max_length=280)
+    audience: Literal["friends", "group", "everyone"] = "friends"
+
+
+class AwardsOut(Schema):
+    xp_earned: int
+    combo_multiplier: int
+    coins_earned: int
+    # New balances, not deltas: the client displays what it is given and never
+    # computes a balance of its own.
+    xp_total: int
+    coin_balance: int
+    level: int
+    leveled_up: bool
+
+
+class StreakOut(Schema):
+    current: int
+    best: int
+    extended_today: bool
+
+
+class BadgeOut(Schema):
+    key: str
+    label: str
+    earned_at: dt.datetime
+
+
+class PostSummaryOut(Schema):
+    id: str
+    created_at: dt.datetime
+    caption: str | None = None
+    category: str
+    photo_url: str | None = None
+    photo_blurhash: str | None = None
+    author_streak: int
+    xp: int
+    like_count: int
+    comment_count: int
+
+
+class CompletionOut(Schema):
+    task: TaskOut
+    post: PostSummaryOut | None = None
+    awards: AwardsOut
+    streak: StreakOut
+    climb: dict | None = None
+    badges_earned: list[BadgeOut] = []
+
+
+class ProofOut(Schema):
+    media_id: str
+    url: str
+    blurhash: str
+    width: int
+    height: int

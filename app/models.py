@@ -10,7 +10,10 @@ miss it.
 from app.core.database import Base
 from app.core.idempotency import IdempotencyKey
 from app.modules.auth.models import OAuthIdentity, PasswordResetToken, RefreshToken
+from app.modules.feed.models import Post
 from app.modules.media.models import MediaObject
+from app.modules.progress.models import StreakDay
+from app.modules.shop.models import UserBadge
 from app.modules.tasks.models import Task, TaskCompletion
 from app.modules.users.models import HandleChange, PushToken, User, UserSettings
 
@@ -21,7 +24,10 @@ __all__ = [
     "MediaObject",
     "OAuthIdentity",
     "PasswordResetToken",
+    "Post",
     "PushToken",
+    "StreakDay",
+    "UserBadge",
     "RefreshToken",
     "Task",
     "TaskCompletion",

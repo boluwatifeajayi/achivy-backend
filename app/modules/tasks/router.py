@@ -1,11 +1,21 @@
 from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Header, Query, Response, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 
+from app.core import idempotency
 from app.core.deps import CurrentUser, DbSession
-from app.modules.tasks import service
+from app.modules.tasks import completion, service
 from app.modules.tasks.schemas import (
+    AwardsOut,
+    BadgeOut,
+    CompleteTaskIn,
+    CompletionOut,
     CreateTaskIn,
+    PostSummaryOut,
+    StreakOut,
     TaskOut,
     TodayOut,
     TodaySummary,
@@ -60,3 +70,92 @@ async def update_task(
 async def delete_task(task_id: str, user: CurrentUser, session: DbSession) -> Response:
     await service.delete_task(session, user, task_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        description="Replaying a key within 24 hours returns the original response.",
+    ),
+]
+
+
+async def _completion_out(session, result: dict) -> CompletionOut:
+    return CompletionOut(
+        task=await _task_out(session, result["task"]),
+        post=PostSummaryOut.model_validate(result["post"]) if result["post"] else None,
+        awards=AwardsOut(**result["awards"]),
+        streak=StreakOut(**result["streak"]),
+        climb=result["climb"],
+        badges_earned=[BadgeOut(**b) for b in result["badges_earned"]],
+    )
+
+
+@router.post("/{task_id}/complete", response_model=CompletionOut)
+async def complete_task(
+    task_id: str,
+    payload: CompleteTaskIn,
+    user: CurrentUser,
+    session: DbSession,
+    idempotency_key: IdempotencyKey = None,
+) -> JSONResponse:
+    """The one transaction that moves XP, coins, streak, climb and the feed."""
+    return await _run_completion(
+        session,
+        user,
+        idempotency_key,
+        "tasks.complete",
+        lambda: completion.complete_task(
+            session,
+            user,
+            task_id,
+            completed_at=payload.completed_at,
+            media_id=payload.media_id,
+            caption=payload.caption,
+            audience=payload.audience,
+        ),
+    )
+
+
+@router.post("/{task_id}/uncomplete", response_model=CompletionOut)
+async def uncomplete_task(
+    task_id: str,
+    user: CurrentUser,
+    session: DbSession,
+    idempotency_key: IdempotencyKey = None,
+) -> JSONResponse:
+    """Reverses the award, deletes the generated post, and returns the same
+    envelope as completion so balances stay in sync."""
+    return await _run_completion(
+        session,
+        user,
+        idempotency_key,
+        "tasks.uncomplete",
+        lambda: completion.uncomplete_task(session, user, task_id),
+    )
+
+
+async def _run_completion(session, user, key, endpoint, work) -> JSONResponse:
+    """Claim the idempotency key, do the work, store the response.
+
+    Claiming before the work is what makes a duplicate retry wait for the
+    original rather than race it.
+    """
+    guard = idempotency.Idempotent(session, user.id, key, endpoint)
+
+    stored = await guard.existing_response()
+    if stored is not None:
+        body, status_code = stored
+        return JSONResponse(body, status_code=status_code)
+
+    await guard.claim()
+    try:
+        result = await work()
+        body = jsonable_encoder(await _completion_out(session, result), by_alias=True)
+    except Exception:
+        await guard.abandon()
+        raise
+
+    await guard.finish(200, body)
+    return JSONResponse(body)

@@ -39,3 +39,10 @@ def day_bounds(day: date, timezone: str) -> tuple[datetime, datetime]:
 def local_midnight(day: date, timezone: str) -> datetime:
     """The instant this local day ends."""
     return day_bounds(day, timezone)[1]
+
+
+def local_hour_of(moment: datetime, timezone: str) -> int:
+    """Hour of day where the user is — what "before 7am" actually means."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(zone_of(timezone)).hour
