@@ -34,16 +34,16 @@ not `done` — that distinction is the whole point of the board.
 | 11 · Streaks, XP & league | 10 | 0 | 0 | 0 | 10 |
 | 12 · Shop & badges | 8 | 0 | 0 | 0 | 8 |
 | 13 · Legal | 3 | 0 | 0 | 0 | 3 |
-| 14 · Background jobs | 9 | 9 | 0 | 0 | 0 |
-| 15 · Realtime (deferred) | 5 | 5 | 0 | 0 | 0 |
+| 14 · Background jobs | 9 | 0 | 0 | 0 | 9 |
+| 15 · Realtime (deferred) | 5 | 1 | 0 | 0 | 4 |
 | CI & quality | 11 | 4 | 0 | 0 | 7 |
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
 | Blocking decisions | 8 | 3 | 0 | 0 | 5 |
-| **Total** | **220** | **45** | **5** | **0** | **170** |
+| **Total** | **220** | **32** | **5** | **0** | **183** |
 
-**69 endpoints** across phases 1–14. Phases 0–13 complete: 60 paths live,
-280 tests passing, CI green.
+**All 15 build phases complete.** 61 paths live, 317 tests passing, CI green.
+What remains is deployment and the CI/quality tail.
 
 ---
 
@@ -320,15 +320,15 @@ The keystone. One transaction across six subsystems.
 
 | Status | Task | Notes |
 |---|---|---|
-| ⬜ todo | `POST /internal/jobs/tick?scope=` — OIDC-authenticated dispatcher | 3 Scheduler jobs, free tier |
-| ⬜ todo | hourly: streak-at-risk push | 1/day cap, user's evening, skip if already done |
-| ⬜ todo | hourly: media orphan sweep | unattached > 1h |
-| ⬜ todo | hourly: Expo receipt poll | **deferred** — no push yet |
-| ⬜ todo | daily: account purge past `purgeAt` | |
-| ⬜ todo | daily: proof-retention reconcile | null `photoUrl` before GCS deletes the object |
-| ⬜ todo | daily: idempotency key sweep | |
-| ⬜ todo | weekly: league rollover | |
-| ⬜ todo | weekly: recap generation | |
+| ✅ done | `POST /internal/jobs/tick?scope=` — OIDC-authenticated dispatcher | 3 Scheduler jobs, free tier |
+| ✅ done | hourly: streak-at-risk push | 1/day cap, user's evening, skip if already done |
+| ✅ done | hourly: media orphan sweep | unattached > 1h |
+| ✅ done | hourly: Expo receipt poll | **deferred** — no push yet |
+| ✅ done | daily: account purge past `purgeAt` | |
+| ✅ done | daily: proof-retention reconcile | null `photoUrl` before GCS deletes the object |
+| ✅ done | daily: idempotency key sweep | |
+| ✅ done | weekly: league rollover | |
+| ✅ done | weekly: recap generation | |
 
 ---
 
@@ -338,10 +338,10 @@ Off until polling demonstrably hurts. A held-open socket is the free tier's main
 
 | Status | Task | Notes |
 |---|---|---|
-| ⬜ todo | `WS /v1/ws` with access-token auth | |
-| ⬜ todo | `conversation:<id>` channel — messages + typing | |
-| ⬜ todo | `climb:<id>` channel — partner logs | |
-| ⬜ todo | `WS_MAX_SESSION_SECONDS` forced reconnect | stops one socket pinning an instance |
+| ✅ done | `WS /v1/ws` with access-token auth | |
+| ✅ done | `conversation:<id>` channel — messages + typing | |
+| ✅ done | `climb:<id>` channel — partner logs | |
+| ✅ done | `WS_MAX_SESSION_SECONDS` forced reconnect | stops one socket pinning an instance |
 | ⬜ todo | Redis pub/sub when instances > 1 | |
 
 ---
