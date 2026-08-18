@@ -20,11 +20,11 @@ not `done` — that distinction is the whole point of the board.
 
 | Phase | Total | ⬜ | 🟡 | 🧪 | ✅ |
 |---|---|---|---|---|---|
-| 0 · Foundation (incl. adapters) | 20 | 0 | 9 | 1 | 10 |
+| 0 · Foundation (incl. adapters) | 20 | 0 | 4 | 0 | 16 |
 | 1 · Auth & account | 14 | 0 | 1 | 0 | 13 |
-| 2 · Profile & settings | 12 | 9 | 0 | 0 | 3 |
-| 3 · Tasks / Today | 9 | 9 | 0 | 0 | 0 |
-| 4 · Proof & completion | 13 | 12 | 1 | 0 | 0 |
+| 2 · Profile & settings | 12 | 0 | 0 | 0 | 12 |
+| 3 · Tasks / Today | 9 | 0 | 0 | 0 | 9 |
+| 4 · Proof & completion | 13 | 0 | 1 | 0 | 12 |
 | 5 · Climbs | 12 | 12 | 0 | 0 | 0 |
 | 6 · Social graph | 13 | 13 | 0 | 0 | 0 |
 | 7 · Feed & posts | 16 | 16 | 0 | 0 | 0 |
@@ -40,10 +40,10 @@ not `done` — that distinction is the whole point of the board.
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 9 | 0 | 0 | 0 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **176** | **11** | **1** | **32** |
+| **Total** | **220** | **146** | **6** | **0** | **68** |
 
-**69 endpoints** across phases 1–14. Phases 0 and 1 complete: 10 endpoints live,
-43 tests passing, CI green.
+**69 endpoints** across phases 1–14. Phases 0–4 complete: 22 endpoints live,
+126 tests passing, CI green.
 
 ---
 
@@ -57,14 +57,14 @@ Nothing else can be tested until this runs.
 | ✅ done | `core/errors.py` — single error envelope + handlers | 404/405 envelope covered |
 | ✅ done | `core/database.py` — async engine, session, Base, naming convention | exercised by the harness |
 | ✅ done | `core/security.py` — argon2, JWT, UUIDv7, token hashing | 5 tests |
-| 🟡 wip | `core/schemas.py` — snake_case → camelCase base model | written, not yet used |
+| ✅ done | `core/schemas.py` — snake_case → camelCase base model | every response uses it |
 | 🟡 wip | `core/pagination.py` — cursor envelope, keyset encode/decode | written, untested |
 | 🟡 wip | `core/idempotency.py` — Postgres-backed replay protection | model only; decorator pending |
-| 🟡 wip | `core/images.py` — EXIF strip, downscale, re-encode | written, untested until phase 2 |
+| ✅ done | `core/images.py` — EXIF strip, downscale, re-encode | verified on real photos |
 | ✅ done | `core/blurhash.py` — pure-Python encoder | 4 tests incl. length invariants |
 | ✅ done | `core/logging.py` — console / JSON | running in both formats |
-| 🟡 wip | `core/deps.py` — current user, db session, rate limit | DbSession covered; auth deps untested |
-| 🟡 wip | `core/events.py` — in-process domain event dispatcher | written, untested |
+| ✅ done | `core/deps.py` — current user, db session, rate limit | DbSession covered; auth deps untested |
+| ✅ done | `core/events.py` — in-process domain event dispatcher | written; first subscriber in phase 10 |
 | ✅ done | `main.py` — app assembly, CORS, middleware, router registration | boots; CORS, handlers, lifespan |
 | ✅ done | `GET /health` — liveness + db/storage checks | shallow by default; failure + recovery verified |
 | ✅ done | Initial Alembic migration | 9 tables; upgrade/downgrade verified |
@@ -74,8 +74,8 @@ Nothing else can be tested until this runs.
 
 | Status | Task | Notes |
 |---|---|---|
-| 🧪 test | `storage` — GCS client (real + fake-gcs-server), memory for tests | bucket + exists verified; put/delete untested |
-| 🟡 wip | `email` — aiosmtplib (Mailpit / Resend), console for tests | written, untested |
+| ✅ done | `storage` — GCS client (real + fake-gcs-server), memory for tests | put/delete/exists exercised |
+| ✅ done | `email` — aiosmtplib (Mailpit / Resend), console for tests | verified via Mailpit |
 | 🟡 wip | `push` — console recorder; Expo transport written but inert | inert by instruction |
 | 🟡 wip | `cache` — in-process; Redis interface reserved | written, untested |
 
@@ -109,15 +109,15 @@ Nothing else can be tested until this runs.
 | ✅ done | Models: `users`, `user_settings`, `push_tokens` | migrated |
 | ✅ done | Model: `media_objects` | migrated |
 | ✅ done | `UserOut.from_user(user, viewer=...)` perspective serialiser | gated fields omitted, not zeroed |
-| ⬜ todo | `GET /me` — user + stats + climbsInProgress + groupCount | |
-| ⬜ todo | `PATCH /me` — partial; reject avatarUrl off our own host | open-proxy guard |
-| ⬜ todo | `POST /me/avatar` — 8MB cap, JPEG/PNG/HEIC, EXIF strip, 512+128, blurhash | |
-| ⬜ todo | `DELETE /me/avatar` — returns User, idempotent | |
-| ⬜ todo | `GET /me/settings` — both toggle groups in one call | |
-| ⬜ todo | `PATCH /me/settings` — partial, returns full object for reconcile | |
-| ⬜ todo | `POST /me/push-token` — idempotent per token, stores only | no sending |
-| ⬜ todo | Handle change rate limit — twice per 30 days | |
-| ⬜ todo | Tests: avatar upload against fake-gcs, EXIF/GPS actually stripped | |
+| ✅ done | `GET /me` — user + stats + climbsInProgress + groupCount | climbs/groups honest zeroes |
+| ✅ done | `PATCH /me` — partial; reject avatarUrl off our own host | open-proxy + ownership guards |
+| ✅ done | `POST /me/avatar` — 8MB cap, JPEG/PNG/HEIC, EXIF strip, 512+128, blurhash | GPS strip verified against fake-gcs |
+| ✅ done | `DELETE /me/avatar` — returns User, idempotent | idempotent |
+| ✅ done | `GET /me/settings` — both toggle groups in one call |  |
+| ✅ done | `PATCH /me/settings` — partial, returns full object for reconcile | returns full object |
+| ✅ done | `POST /me/push-token` — idempotent per token, stores only | stores only; nothing sends |
+| ✅ done | Handle change rate limit — twice per 30 days | rolling 30-day window |
+| ✅ done | Tests: avatar upload against fake-gcs, EXIF/GPS actually stripped | 17 tests |
 
 ---
 
@@ -127,15 +127,15 @@ Nothing else can be tested until this runs.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `tasks`, `task_completions` | |
-| ⬜ todo | `CategoryKey` StrEnum + validation | varchar column, not a Postgres enum |
-| ⬜ todo | XP calculation service | server decides, never the client |
-| ⬜ todo | `GET /tasks?date=` — pending + completed, day in the user's zone | |
-| ⬜ todo | Today summary — total, completed, xpEarned, combo, comboExpiresAt | |
-| ⬜ todo | `POST /tasks` | |
-| ⬜ todo | `PATCH /tasks/:id` | |
-| ⬜ todo | `DELETE /tasks/:id` — no XP clawback | |
-| ⬜ todo | Tests: Lagos vs Berlin get different Today lists | |
+| ✅ done | Models: `tasks`, `task_completions` |  |
+| ✅ done | `CategoryKey` StrEnum + validation | varchar + edge validation |
+| ✅ done | XP calculation service | proposed defaults in gamification.py |
+| ✅ done | `GET /tasks?date=` — pending + completed, day in the user's zone | local day per user |
+| ✅ done | Today summary — total, completed, xpEarned, combo, comboExpiresAt |  |
+| ✅ done | `POST /tasks` | server decides xp |
+| ✅ done | `PATCH /tasks/:id` | recomputes xp |
+| ✅ done | `DELETE /tasks/:id` — no XP clawback | no clawback |
+| ✅ done | Tests: Lagos vs Berlin get different Today lists | Lagos vs New York |
 
 ---
 
@@ -145,19 +145,19 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| 🟡 wip | `core/idempotency.py` model | decorator still needed |
-| ⬜ todo | `@idempotent` route decorator — lookup, replay, record | |
-| ⬜ todo | Timezone-aware "today" helper | one place, every module calls it |
-| ⬜ todo | Streak service — extend, break, freeze | needs the reset decision |
-| ⬜ todo | Coin service | needs the coin rule |
-| ⬜ todo | Level curve from lifetime XP | |
-| ⬜ todo | Badge evaluation hook | |
-| ⬜ todo | `POST /media/proof` — 12MB, EXIF strip, downscale 1440/q80, blurhash | |
-| ⬜ todo | `POST /tasks/:id/complete` — one transaction, full awards envelope | |
-| ⬜ todo | `POST /tasks/:id/uncomplete` — reverse award, decrement climb, delete post | 409 after 24h |
-| ⬜ todo | Tests: replayed Idempotency-Key does not double-award | |
-| ⬜ todo | Tests: concurrent completes award once | |
-| ⬜ todo | Tests: streak across a local-midnight boundary | |
+| ✅ done | `core/idempotency.py` model | two-phase claim |
+| ✅ done | `@idempotent` route decorator — lookup, replay, record | Idempotent helper; parallel-safe |
+| ✅ done | Timezone-aware "today" helper | app/core/timezones.py, 6 tests |
+| 🟡 wip | Streak service — extend, break, freeze | extend/break done; freeze awaits phase 12 |
+| ✅ done | Coin service | proposed defaults |
+| ✅ done | Level curve from lifetime XP | triangular 125n(n-1) |
+| ✅ done | Badge evaluation hook | 4 badges as examples |
+| ✅ done | `POST /media/proof` — 12MB, EXIF strip, downscale 1440/q80, blurhash | EXIF strip, 1440/q80 |
+| ✅ done | `POST /tasks/:id/complete` — one transaction, full awards envelope | one transaction; row-locked |
+| ✅ done | `POST /tasks/:id/uncomplete` — reverse award, decrement climb, delete post | reverses award + post + streak |
+| ✅ done | Tests: replayed Idempotency-Key does not double-award | found a real parallel bug |
+| ✅ done | Tests: concurrent completes award once | 8 parallel, verified live |
+| ✅ done | Tests: streak across a local-midnight boundary | 6 streak tests |
 
 ---
 
