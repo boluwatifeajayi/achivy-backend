@@ -21,8 +21,8 @@ not `done` — that distinction is the whole point of the board.
 | Phase | Total | ⬜ | 🟡 | 🧪 | ✅ |
 |---|---|---|---|---|---|
 | 0 · Foundation (incl. adapters) | 20 | 0 | 9 | 1 | 10 |
-| 1 · Auth & account | 14 | 5 | 9 | 0 | 0 |
-| 2 · Profile & settings | 12 | 10 | 2 | 0 | 0 |
+| 1 · Auth & account | 14 | 0 | 1 | 0 | 13 |
+| 2 · Profile & settings | 12 | 9 | 0 | 0 | 3 |
 | 3 · Tasks / Today | 9 | 9 | 0 | 0 | 0 |
 | 4 · Proof & completion | 13 | 12 | 1 | 0 | 0 |
 | 5 · Climbs | 12 | 12 | 0 | 0 | 0 |
@@ -40,10 +40,10 @@ not `done` — that distinction is the whole point of the board.
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 9 | 0 | 0 | 0 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **182** | **21** | **1** | **16** |
+| **Total** | **220** | **176** | **11** | **1** | **32** |
 
-**69 endpoints** across phases 1–14. Phase 0 is complete: the app boots, migrations
-apply and reverse, 13 tests pass, and CI is green on a private repo.
+**69 endpoints** across phases 1–14. Phases 0 and 1 complete: 10 endpoints live,
+43 tests passing, CI green.
 
 ---
 
@@ -85,20 +85,20 @@ Nothing else can be tested until this runs.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| 🟡 wip | `POST /auth/signup` | single request, no partial accounts |
-| 🟡 wip | `GET /auth/handle-available` | rate-limited 30/min per IP — enumerates users |
-| 🟡 wip | `POST /auth/login` | identical error for unknown email and wrong password |
-| 🟡 wip | `POST /auth/refresh` | rotation + reuse detection revokes the family |
-| 🟡 wip | `POST /auth/logout` | always 204 |
-| 🟡 wip | `POST /auth/password/forgot` | always 204, never leaks membership |
-| 🟡 wip | `POST /auth/password/reset` | single use, 1h, revokes all sessions |
-| 🟡 wip | `POST /auth/oauth/:provider` | **code only, not tested** — needs client IDs |
-| 🟡 wip | Models: `refresh_tokens`, `password_reset_tokens`, `oauth_identities` | written |
-| ⬜ todo | `DELETE /account` — soft delete + 30-day `purgeAt` | |
-| ⬜ todo | Tests: signup happy path, duplicate handle 409, duplicate email 409 | |
-| ⬜ todo | Tests: login failure parity, rate limit, refresh rotation | |
-| ⬜ todo | Tests: **refresh reuse revokes the family** | the security-critical one |
-| ⬜ todo | Tests: password reset end to end via Mailpit | |
+| ✅ done | `POST /auth/signup` | race-safe; 11 tests |
+| ✅ done | `GET /auth/handle-available` | suggestions verified available |
+| ✅ done | `POST /auth/login` | failure parity tested |
+| ✅ done | `POST /auth/refresh` | rotation + reuse detection |
+| ✅ done | `POST /auth/logout` | idempotent |
+| ✅ done | `POST /auth/password/forgot` | verified via Mailpit |
+| ✅ done | `POST /auth/password/reset` | single use; revokes sessions |
+| 🟡 wip | `POST /auth/oauth/:provider` | code only, untested by instruction |
+| ✅ done | Models: `refresh_tokens`, `password_reset_tokens`, `oauth_identities` | migrated |
+| ✅ done | `DELETE /account` — soft delete + 30-day `purgeAt` | 202 + purgeAt; sessions revoked |
+| ✅ done | Tests: signup happy path, duplicate handle 409, duplicate email 409 |  |
+| ✅ done | Tests: login failure parity, rate limit, refresh rotation |  |
+| ✅ done | Tests: **refresh reuse revokes the family** | caught a real rollback bug |
+| ✅ done | Tests: password reset end to end via Mailpit |  |
 
 ---
 
@@ -106,9 +106,9 @@ Nothing else can be tested until this runs.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| 🟡 wip | Models: `users`, `user_settings`, `push_tokens` | written |
-| 🟡 wip | Model: `media_objects` | written |
-| ⬜ todo | `UserOut.from_user(user, viewer=...)` perspective serialiser | the presentation-boundary seam |
+| ✅ done | Models: `users`, `user_settings`, `push_tokens` | migrated |
+| ✅ done | Model: `media_objects` | migrated |
+| ✅ done | `UserOut.from_user(user, viewer=...)` perspective serialiser | gated fields omitted, not zeroed |
 | ⬜ todo | `GET /me` — user + stats + climbsInProgress + groupCount | |
 | ⬜ todo | `PATCH /me` — partial; reject avatarUrl off our own host | open-proxy guard |
 | ⬜ todo | `POST /me/avatar` — 8MB cap, JPEG/PNG/HEIC, EXIF strip, 512+128, blurhash | |
