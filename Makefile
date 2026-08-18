@@ -63,10 +63,19 @@ ws-check: ## Manual realtime check (starts the api with WS_ENABLED=true)
 	@sleep 6
 	$(COMPOSE) run --rm api python scripts/ws_check.py
 
+secret: ## Push .env.production to Secret Manager AND force a new revision
+	@gcloud secrets versions add achivy-env --data-file=.env.production --quiet
+	@for v in $$(gcloud secrets versions list achivy-env --filter="state:enabled" \
+	   --format="value(name)" --sort-by=~name | tail -n +2); do \
+	   gcloud secrets versions disable $$v --secret=achivy-env --quiet; done
+	@gcloud run services update achivy-api --region=us-central1 \
+	   --update-labels="secret-rev=$$(date +%s)" --quiet >/dev/null
+	@echo "secret published and a new revision is serving it"
+
 deploy: ## Deploy to Cloud Run (needs gcloud auth)
 	./scripts/deploy.sh
 
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check emails ws-check deploy psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check emails ws-check secret deploy psql smoke

@@ -37,13 +37,13 @@ not `done` — that distinction is the whole point of the board.
 | 14 · Background jobs | 9 | 0 | 0 | 0 | 9 |
 | 15 · Realtime (deferred) | 5 | 1 | 0 | 0 | 4 |
 | CI & quality | 11 | 0 | 0 | 0 | 11 |
-| Deployment | 22 | 5 | 0 | 0 | 17 |
+| Deployment | 22 | 3 | 0 | 0 | 19 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
 | Blocking decisions | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **220** | **8** | **5** | **0** | **207** |
+| **Total** | **220** | **6** | **5** | **0** | **209** |
 
 **Built and deployed.** https://achivy-api-649643871852.us-central1.run.app
-365 tests, push-to-main deploys. Runbook: [docs/operations.md](docs/operations.md).
+365 tests, push-to-main deploys, monitored. Runbook: [docs/operations.md](docs/operations.md).
 
 ---
 
@@ -398,8 +398,8 @@ Off until polling demonstrably hurts. A held-open socket is the free tier's main
 |---|---|---|
 | ✅ done | 3 Cloud Scheduler jobs (hourly/daily/weekly) | verified firing |
 | ⬜ todo | Sentry wired, traces at 0.0 | |
-| ⬜ todo | Uptime check on `/health` | |
-| ⬜ todo | Log-based alert on 5xx rate | |
+| ✅ done | Uptime check on `/health` | every 5m, 2 regions |
+| ✅ done | Log-based alert on 5xx rate | >3 in 5m, emails javeln2026@gmail.com |
 | ⬜ todo | Verify the free tier held: first month's bill is $0 | |
 | ✅ done | Load sanity check — cold start under 3s | 1.7s cold, 0.35s warm |
 

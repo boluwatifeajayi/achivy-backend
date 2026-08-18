@@ -46,15 +46,18 @@ creates any missing infrastructure. Both are idempotent.
 
 ### Changing configuration
 
-Config lives in one secret. Editing it takes two steps, and the second is the
-one people forget:
-
 ```bash
 vim .env.production
-gcloud secrets versions add achivy-env --data-file=.env.production
-gcloud run services update achivy-api --region=us-central1 \
-  --update-labels="secret-rev=$(date +%s)"
+make secret
 ```
+
+`make secret` publishes the file, retires the previous version, and forces a
+new revision. That last part is not optional and is easy to miss by hand: a
+`:latest` secret is resolved **when a revision is created**, not on every read,
+so adding a version changes nothing until a new revision exists. This bit me
+twice in one session — once when switching to Gmail, once when adding the
+Google client IDs — and both times the old config kept serving while the
+console showed the new version.
 
 A `:latest` secret is resolved **when a revision is created**, not on every
 read. Adding a version changes nothing on its own — the old values keep serving
@@ -111,6 +114,22 @@ gcloud scheduler jobs run achivy-hourly --location=us-central1
 `gcloud scheduler jobs describe` reports `status.code: -1` even for successful
 runs. Check the Cloud Run logs for a request from `Google-Cloud-Scheduler`
 instead — that is the honest signal.
+
+---
+
+## Alerting
+
+| | |
+|---|---|
+| Uptime check | `/health` every 5 minutes from Oregon and Ireland |
+| Alert: unreachable | uptime failing for 5 minutes |
+| Alert: 5xx | more than 3 server errors in 5 minutes |
+| Goes to | javeln2026@gmail.com |
+| Budget | $1, at 50 / 90 / 100% |
+
+The uptime check deliberately hits the shallow `/health`, not `?deep=true`: a
+bucket probe every five minutes would spend a meaningful slice of the 50k
+monthly free Class B operations on monitoring.
 
 ---
 
