@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Forbidden, NotFound, ValidationFailed
+from app.core.events import bus
 from app.core.pagination import decode_cursor, encode_cursor
 from app.modules.climbs.models import Climb
 from app.modules.feed.models import Comment, Post, PostLike, PostReaction, PostReport
@@ -180,6 +181,14 @@ async def set_like(session: AsyncSession, viewer: User, post_id: str, liked: boo
             session.add(PostLike(post_id=post_id, user_id=viewer.id))
             await session.flush()
             post.like_count += 1
+            await bus.emit(
+                "post.reacted",
+                session=session,
+                author_id=post.author_id,
+                actor_id=viewer.id,
+                post_id=post.id,
+                title=post.caption,
+            )
         except IntegrityError:
             await session.rollback()  # liking twice is idempotent by nature
     elif not liked and row is not None:
@@ -206,6 +215,14 @@ async def set_reaction(
 
     if on and row is None:
         session.add(PostReaction(post_id=post_id, user_id=viewer.id, key=key))
+        await bus.emit(
+            "post.reacted",
+            session=session,
+            author_id=post.author_id,
+            actor_id=viewer.id,
+            post_id=post.id,
+            title=post.caption,
+        )
     elif not on and row is not None:
         await session.delete(row)
     await session.flush()
@@ -240,6 +257,15 @@ async def add_comment(
     else:
         post.comment_count += 1
     await session.flush()
+
+    await bus.emit(
+        "post.commented",
+        session=session,
+        author_id=parent.author_id if parent is not None else post.author_id,
+        actor_id=viewer.id,
+        post_id=post.id,
+        title=post.caption,
+    )
     return comment
 
 

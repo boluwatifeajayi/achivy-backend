@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import utcnow
 from app.core.errors import AppError, NotFound, RateLimited, ValidationFailed
+from app.core.events import bus
 from app.modules.social.models import Block, Follow, FollowRequest, Nudge
 from app.modules.users.models import User, UserSettings
 
@@ -127,6 +128,7 @@ async def follow(session: AsyncSession, viewer: User, target_id: str) -> dict:
     try:
         session.add(Follow(follower_id=viewer.id, followee_id=target_id))
         await session.flush()
+        await bus.emit("user.followed", session=session, target_id=target_id, actor_id=viewer.id)
     except IntegrityError:
         await session.rollback()  # already following; idempotent by nature
 
@@ -322,6 +324,7 @@ async def nudge(
 
     session.add(Nudge(from_user_id=viewer.id, to_user_id=target_id, tone=tone, note=note))
     await session.flush()
+    await bus.emit("user.nudged", session=session, target_id=target_id, actor_id=viewer.id)
     return target
 
 

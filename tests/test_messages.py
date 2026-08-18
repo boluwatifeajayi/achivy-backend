@@ -185,14 +185,13 @@ async def test_messages_are_newest_first_and_paginate(client, registered, theo):
 async def test_sharing_a_completion(client, registered, theo):
     task = (
         await client.post(
-            "/v1/tasks", json={"title": "Run 5k before work", "category": "fitness"},
+            "/v1/tasks",
+            json={"title": "Run 5k before work", "category": "fitness"},
             headers=registered["auth"],
         )
     ).json()
     post = (
-        await client.post(
-            f"/v1/tasks/{task['id']}/complete", json={}, headers=registered["auth"]
-        )
+        await client.post(f"/v1/tasks/{task['id']}/complete", json={}, headers=registered["auth"])
     ).json()["post"]
     thread = await open_thread(client, registered["auth"], theo["user"]["id"])
 

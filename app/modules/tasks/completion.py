@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import gamification
 from app.core.database import utcnow
 from app.core.errors import AlreadyCompleted, AppError, NotFound, ValidationFailed
+from app.core.events import bus
 from app.core.timezones import local_date_of, local_hour_of
 from app.modules.feed.models import Post
 from app.modules.media.models import MediaObject
@@ -186,6 +187,15 @@ async def complete_task(
         )
     )
     await session.flush()
+
+    await bus.emit(
+        "task.completed",
+        session=session,
+        actor_id=user.id,
+        post_id=post.id if post else None,
+        title=task.title,
+        badges=badges,
+    )
 
     return {
         "task": task,

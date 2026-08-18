@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import utcnow
 from app.core.errors import Forbidden, NotFound, ValidationFailed
+from app.core.events import bus
 from app.modules.climbs.models import (
     Climb,
     ClimbMilestone,
@@ -212,6 +213,14 @@ async def create_climb(session: AsyncSession, user: User, data: dict) -> Climb:
             raise ValidationFailed("That person was not found.", field="partnerUserId")
         # Invitation, not fait accompli: theirs stays 0 until they accept.
         session.add(ClimbPartner(climb_id=climb.id, user_id=partner_id, status="invited"))
+        await bus.emit(
+            "climb.invited",
+            session=session,
+            target_id=partner_id,
+            actor_id=user.id,
+            climb_id=climb.id,
+            title=climb.title,
+        )
 
     await session.flush()
     return climb
@@ -303,6 +312,26 @@ async def log_session(
         }
 
     await session.flush()
+
+    # Watchers are notified when you log — and, from phase 14, when you go quiet.
+    recipients = (await participants(session, climb)) | set(
+        (
+            await session.execute(
+                select(ClimbWatcher.user_id).where(ClimbWatcher.climb_id == climb.id)
+            )
+        ).scalars()
+    )
+    recipients.discard(user.id)
+    if recipients:
+        await bus.emit(
+            "climb.logged",
+            session=session,
+            actor_id=user.id,
+            climb_id=climb.id,
+            title=climb.title,
+            recipients=list(recipients),
+        )
+
     return {"climb": climb, "milestone_reached": milestone_reached}
 
 
