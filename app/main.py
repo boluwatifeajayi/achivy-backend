@@ -63,6 +63,7 @@ from app.modules.auth.router import account_router  # noqa: E402
 from app.modules.auth.router import router as auth_router  # noqa: E402
 from app.modules.climbs.router import router as climbs_router  # noqa: E402
 from app.modules.feed.router import router as feed_router  # noqa: E402
+from app.modules.groups.router import router as groups_router  # noqa: E402
 from app.modules.health.router import router as health_router  # noqa: E402
 from app.modules.media.router import router as media_router  # noqa: E402
 from app.modules.social.router import router as social_router  # noqa: E402
@@ -80,3 +81,4 @@ app.include_router(media_router, prefix=API_PREFIX)
 app.include_router(climbs_router, prefix=API_PREFIX)
 app.include_router(social_router, prefix=API_PREFIX)
 app.include_router(feed_router, prefix=API_PREFIX)
+app.include_router(groups_router, prefix=API_PREFIX)

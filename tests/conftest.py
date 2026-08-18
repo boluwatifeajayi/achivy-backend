@@ -146,3 +146,32 @@ async def registered(client, signup_payload):
         "password": signup_payload()["password"],
         "auth": {"Authorization": f"Bearer {body['accessToken']}"},
     }
+
+
+@pytest.fixture
+async def seeded_groups(session):
+    """Editorial groups, created through the same specs the seed script uses."""
+    from app.modules.groups.models import Group, GroupGoal
+    from app.seeds import GROUPS
+
+    for spec in GROUPS:
+        session.add(
+            Group(
+                id=spec["id"],
+                name=spec["name"],
+                description=spec["description"],
+                icon_key=spec["icon_key"],
+            )
+        )
+        goal = spec["goal"]
+        session.add(
+            GroupGoal(
+                group_id=spec["id"],
+                label=goal["label"],
+                target=goal["target"],
+                metric=goal["metric"],
+                metric_param=goal.get("metric_param"),
+            )
+        )
+    await session.commit()
+    return [spec["id"] for spec in GROUPS]

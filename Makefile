@@ -43,10 +43,13 @@ revision: ## Autogenerate a migration: make revision m="add tasks"
 downgrade: ## Roll back one migration
 	$(COMPOSE) run --rm api alembic downgrade -1
 
+seed: ## Seed editorial groups (idempotent)
+	$(COMPOSE) run --rm api python -m app.seeds
+
 psql: ## Open a psql shell
 	$(COMPOSE) exec postgres psql -U achivy -d achivy
 
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed psql smoke

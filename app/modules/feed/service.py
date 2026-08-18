@@ -45,9 +45,14 @@ async def feed(
         authors.append(viewer.id)
         author_filter = Post.author_id.in_(authors)
     elif scope == "groups":
-        # Group feeds arrive in phase 8; until then this is honestly empty
-        # rather than quietly showing everything.
-        return {"data": [], "next_cursor": None}
+        from app.modules.groups.service import member_ids, my_group_ids
+
+        authors = []
+        for group_id in await my_group_ids(session, viewer.id):
+            authors.extend(await member_ids(session, group_id))
+        if not authors:
+            return {"data": [], "next_cursor": None}
+        author_filter = Post.author_id.in_(set(authors))
     else:
         author_filter = Post.audience == "everyone"
 
@@ -336,3 +341,47 @@ async def report_post(session: AsyncSession, viewer: User, post_id: str, reason:
     await visible_post(session, viewer, post_id)
     session.add(PostReport(post_id=post_id, reporter_id=viewer.id, reason=reason.strip()))
     await session.flush()
+
+
+async def feed_for_authors(
+    session: AsyncSession, viewer: User, authors: list[str], cursor: str | None, limit: int
+) -> dict:
+    """Same keyset query as the main feed, scoped to a fixed set of authors."""
+    if not authors:
+        return {"data": [], "next_cursor": None}
+
+    hidden = await blocked_ids(session, viewer.id)
+    conditions = [Post.deleted_at.is_(None), Post.author_id.in_(set(authors))]
+    if hidden:
+        conditions.append(Post.author_id.not_in(hidden))
+
+    after = decode_cursor(cursor)
+    if after is not None:
+        created_at, post_id = after
+        conditions.append(
+            or_(
+                Post.created_at < created_at,
+                and_(Post.created_at == created_at, Post.id < post_id),
+            )
+        )
+
+    rows = (
+        await session.execute(
+            select(Post, User)
+            .join(User, User.id == Post.author_id)
+            .where(*conditions)
+            .order_by(Post.created_at.desc(), Post.id.desc())
+            .limit(limit + 1)
+        )
+    ).all()
+
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    decorations = await decorate(session, viewer, [p for p, _ in rows])
+
+    return {
+        "data": [{"post": post, "author": author, **decorations[post.id]} for post, author in rows],
+        "next_cursor": (
+            encode_cursor(rows[-1][0].created_at, rows[-1][0].id) if has_more and rows else None
+        ),
+    }

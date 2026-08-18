@@ -18,6 +18,7 @@ from app.modules.climbs.models import (
     ClimbWatcher,
 )
 from app.modules.feed.models import Comment, Post, PostLike, PostReaction, PostReport
+from app.modules.groups.models import Group, GroupGoal, GroupMember
 from app.modules.media.models import MediaObject
 from app.modules.progress.models import StreakDay
 from app.modules.shop.models import UserBadge
@@ -35,6 +36,9 @@ __all__ = [
     "ClimbWatcher",
     "Follow",
     "FollowRequest",
+    "Group",
+    "GroupGoal",
+    "GroupMember",
     "HandleChange",
     "Nudge",
     "IdempotencyKey",
