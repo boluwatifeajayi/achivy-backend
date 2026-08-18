@@ -74,6 +74,23 @@ class UserSettings(Base, TimestampMixin):
     user: Mapped[User] = relationship(back_populates="settings")
 
 
+class HandleChange(Base, TimestampMixin):
+    """Audit trail behind the "twice per 30 days" limit on handle changes.
+
+    A counter on the user row would be simpler and wrong: the limit is a
+    rolling window, so we need the timestamps, not a total.
+    """
+
+    __tablename__ = "handle_changes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    from_handle: Mapped[str] = mapped_column(String(30), nullable=False)
+    to_handle: Mapped[str] = mapped_column(String(30), nullable=False)
+
+
 class PushToken(Base, TimestampMixin):
     """Registered device tokens. Nothing sends to them yet — PUSH_BACKEND is
     'console' until there is a real device build."""

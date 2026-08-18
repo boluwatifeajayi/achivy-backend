@@ -62,9 +62,11 @@ register_error_handlers(app)
 from app.modules.auth.router import account_router  # noqa: E402
 from app.modules.auth.router import router as auth_router  # noqa: E402
 from app.modules.health.router import router as health_router  # noqa: E402
+from app.modules.users.router import router as users_router  # noqa: E402
 
 API_PREFIX = "/v1"
 
 app.include_router(health_router)
 app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(account_router, prefix=API_PREFIX)
+app.include_router(users_router, prefix=API_PREFIX)
