@@ -28,7 +28,7 @@ not `done` — that distinction is the whole point of the board.
 | 5 · Climbs | 12 | 0 | 0 | 0 | 12 |
 | 6 · Social graph | 13 | 0 | 0 | 0 | 13 |
 | 7 · Feed & posts | 16 | 0 | 0 | 0 | 16 |
-| 8 · Groups | 9 | 1 | 0 | 0 | 8 |
+| 8 · Groups | 9 | 0 | 0 | 0 | 9 |
 | 9 · Messages | 9 | 0 | 0 | 0 | 9 |
 | 10 · Notifications | 8 | 0 | 0 | 0 | 8 |
 | 11 · Streaks, XP & league | 10 | 10 | 0 | 0 | 0 |
@@ -40,9 +40,9 @@ not `done` — that distinction is the whole point of the board.
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **73** | **5** | **0** | **142** |
+| **Total** | **220** | **72** | **5** | **0** | **143** |
 
-**69 endpoints** across phases 1–14. Phases 0–10 complete: 54 paths live,
+**69 endpoints** across phases 1–14. Phases 0–10 complete: 51 paths live,
 241 tests passing, CI green.
 
 ---
@@ -229,7 +229,7 @@ The keystone. One transaction across six subsystems.
 |---|---|---|
 | ✅ done | Models: `groups`, `group_members`, `group_goals` | |
 | ✅ done | Editorial group seed data (slugs like `morning-club`) | client deep-links to these |
-| ⬜ todo | `GET /groups?filter=mine\|discover` | |
+| ✅ done | `GET /groups?filter=mine\|discover` | |
 | ✅ done | `GET /groups/:id` — weekly goal + member preview + top-5 leaderboard | |
 | ✅ done | `POST /groups/:id/membership` — returns authoritative memberCount | client currently drifts |
 | ✅ done | `DELETE /groups/:id/membership` | |
