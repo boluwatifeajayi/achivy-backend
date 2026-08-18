@@ -25,9 +25,9 @@ not `done` — that distinction is the whole point of the board.
 | 2 · Profile & settings | 12 | 0 | 0 | 0 | 12 |
 | 3 · Tasks / Today | 9 | 0 | 0 | 0 | 9 |
 | 4 · Proof & completion | 13 | 0 | 0 | 0 | 13 |
-| 5 · Climbs | 12 | 1 | 0 | 0 | 11 |
+| 5 · Climbs | 12 | 0 | 0 | 0 | 12 |
 | 6 · Social graph | 13 | 0 | 0 | 0 | 13 |
-| 7 · Feed & posts | 16 | 1 | 0 | 0 | 15 |
+| 7 · Feed & posts | 16 | 0 | 0 | 0 | 16 |
 | 8 · Groups | 9 | 9 | 0 | 0 | 0 |
 | 9 · Messages | 9 | 9 | 0 | 0 | 0 |
 | 10 · Notifications | 8 | 8 | 0 | 0 | 0 |
@@ -40,7 +40,7 @@ not `done` — that distinction is the whole point of the board.
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 4 | 0 | 0 | 5 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **102** | **5** | **0** | **113** |
+| **Total** | **220** | **100** | **5** | **0** | **115** |
 
 **69 endpoints** across phases 1–14. Phases 0–7 complete: 41 paths live,
 187 tests passing, CI green.
@@ -167,7 +167,7 @@ The keystone. One transaction across six subsystems.
 |---|---|---|
 | ✅ done | Models: `climbs`, `climb_milestones`, `climb_sessions`, `climb_watchers`, `climb_partners` | |
 | ✅ done | Pace computation — `weeksLeft`, `onPace` | server-computed, client only renders |
-| ⬜ todo | `GET /climbs?filter=mine\|roped-in\|friends` | |
+| ✅ done | `GET /climbs?filter=mine\|roped-in\|friends` | |
 | ✅ done | `GET /climbs/:id` — 404 (not 403) when private | existence itself is private |
 | ✅ done | `POST /climbs` — partner creates an invitation, not a fait accompli | |
 | ✅ done | `POST /climbs/:id/sessions` — idempotent, clamp at target | |
@@ -208,7 +208,7 @@ The keystone. One transaction across six subsystems.
 | ✅ done | Keyset cursor on `(created_at, id)` | offsets duplicate rows as the feed moves |
 | ✅ done | Typed feed envelope — post / completion / group_activity | |
 | ✅ done | Author embedded, not an id | the feed must not N+1 |
-| ⬜ todo | `GET /feed?scope=friends\|groups\|everyone` | |
+| ✅ done | `GET /feed?scope=friends\|groups\|everyone` | |
 | ✅ done | `GET /posts/:id` — first 20 comments + first-level replies | |
 | ✅ done | `POST /posts/:id/like` | |
 | ✅ done | `DELETE /posts/:id/like` | idempotent by nature |
