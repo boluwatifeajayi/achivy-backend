@@ -162,9 +162,9 @@ async def test_league_ranks_by_weekly_xp(client, registered, signup_payload):
     ).json()
     other_auth = {"Authorization": f"Bearer {other['accessToken']}"}
 
-    await complete(client, registered["auth"], category="social")       # 15
-    await complete(client, other_auth, title="a", category="fitness")   # 35
-    await complete(client, other_auth, title="b", category="fitness")   # 35
+    await complete(client, registered["auth"], category="social")  # 15
+    await complete(client, other_auth, title="a", category="fitness")  # 35
+    await complete(client, other_auth, title="b", category="fitness")  # 35
     await client.get("/v1/league", headers=other_auth)
 
     board = (await client.get("/v1/league", headers=registered["auth"])).json()["entries"]

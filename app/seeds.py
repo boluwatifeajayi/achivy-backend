@@ -182,15 +182,13 @@ LEGAL_DOCUMENTS = [
             {
                 "heading": "Be encouraging",
                 "body": (
-                    "Nudges are for support. Aimed at someone repeatedly, "
-                    "they are harassment."
+                    "Nudges are for support. Aimed at someone repeatedly, they are harassment."
                 ),
             },
             {
                 "heading": "Proof means proof",
                 "body": (
-                    "Post your own photos of your own work. Recycling "
-                    "someone else's is cheating."
+                    "Post your own photos of your own work. Recycling someone else's is cheating."
                 ),
             },
             {

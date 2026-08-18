@@ -93,9 +93,7 @@ async def test_a_failed_purchase_costs_nothing(client, registered, session, shop
 
 
 async def test_buying_an_unknown_item_is_404(client, rich, shop):
-    response = await client.post(
-        "/v1/shop/purchase", json={"key": "jetpack"}, headers=rich["auth"]
-    )
+    response = await client.post("/v1/shop/purchase", json={"key": "jetpack"}, headers=rich["auth"])
 
     assert response.status_code == 404
 
