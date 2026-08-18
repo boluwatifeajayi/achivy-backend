@@ -16,6 +16,9 @@ dependencies = {file = ["requirements.txt"]}
 include = ["app*"]
 
 [tool.pytest.ini_options]
+# The Docker image sets PYTHONPATH=/srv; a bare CI runner does not, so make
+# the repo root importable from pytest itself rather than depend on the environment.
+pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
