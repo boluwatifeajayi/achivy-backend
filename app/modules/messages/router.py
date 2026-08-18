@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Query, Response, status
 
+from app.core.config import settings
 from app.core.deps import CurrentUser, DbSession
 from app.modules.messages import service
 from app.modules.messages.schemas import (
@@ -15,8 +16,6 @@ from app.modules.messages.schemas import (
 from app.modules.users.schemas import UserOut
 
 router = APIRouter(tags=["messages"])
-
-POLL_INTERVAL_SECONDS = 4
 
 
 async def _conversation_out(session, conversation, viewer, unread: int) -> ConversationOut:
@@ -91,7 +90,7 @@ async def list_messages(
         ),
         data=[_message_out(m, page["proofs"]) for m in page["messages"]],
         next_cursor=page["next_cursor"],
-        poll_interval_seconds=POLL_INTERVAL_SECONDS,
+        poll_interval_seconds=settings.poll_interval_seconds_chat,
     )
 
 

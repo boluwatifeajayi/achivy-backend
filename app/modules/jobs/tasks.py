@@ -185,10 +185,32 @@ async def generate_recaps(session: AsyncSession) -> dict:
         ).scalars()
     )
 
-    for user in active:
-        await build(session, user, label)
+    from app.adapters.email import get_mailer, messages
+    from app.modules.users.models import UserSettings
 
-    return {"generated": len(active), "week": label}
+    mailer = get_mailer()
+    generated = emailed = 0
+
+    for user in active:
+        recap = await build(session, user, label)
+        generated += 1
+
+        prefs = await session.get(UserSettings, user.id)
+        if prefs is not None and not prefs.weekly_recap:
+            continue  # opted out; the recap still exists in the app
+
+        try:
+            await mailer.send(
+                messages.weekly_recap(
+                    to=user.email, name=user.name, recap=recap, streak=user.streak
+                )
+            )
+            emailed += 1
+        except Exception as exc:
+            # One unreachable address must not stop the rest of the run.
+            log.warning("recap email failed for %s: %s", user.id, exc)
+
+    return {"generated": generated, "emailed": emailed, "week": label}
 
 
 async def poll_push_receipts(session: AsyncSession) -> dict:

@@ -1,0 +1,95 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<p class="muted" style="margin:0 0 6px;font-size:12px;line-height:18px;letter-spacing:0.4px;text-transform:uppercase;color:#77747f;">
+  {{ week_label }}
+</p>
+<h1 class="text" style="margin:0 0 22px;font-size:23px;line-height:30px;font-weight:700;letter-spacing:-0.3px;color:#14131a;">
+  {{ headline }}
+</h1>
+
+{# Three tiles as table cells: floats and flexbox do not survive Outlook. #}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">
+  <tr>
+    {% for tile in tiles %}
+    <td class="stat" width="33.33%" valign="top" style="padding:0 4px 8px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td class="tile" style="background-color:#f7f6f9;border-radius:10px;padding:16px 14px;">
+            <p class="{{ tile.cls }}" style="margin:0 0 2px;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-0.6px;color:{{ tile.colour }};">
+              {{ tile.value }}
+            </p>
+            <p class="muted" style="margin:0;font-size:12px;line-height:18px;color:#77747f;">{{ tile.label }}</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+    {% endfor %}
+  </tr>
+</table>
+
+{% if max_day %}
+<p class="muted" style="margin:18px 0 10px;font-size:12px;line-height:18px;letter-spacing:0.4px;text-transform:uppercase;color:#77747f;">
+  Your week
+</p>
+{# Each day is its own three-row table: a spacer, then the bar, then the label.
+   Spacer + bar guarantees every bar sits on the same baseline in every client,
+   which valign alone does not do once Outlook is involved. A track behind the
+   bar gives the chart a floor, so a quiet day reads as a short bar rather than
+   a stray dash. #}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;">
+  <tr>
+    {% for day in days %}
+    <td width="14.28%" valign="bottom" style="padding:0 3px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td align="center" style="padding-bottom:5px;font-size:11px;line-height:14px;font-weight:600;
+                     color:{{ '#2f6bed' if day.is_best else '#9d9aa6' }};">
+            {{ day.count if day.count else '·' }}
+          </td>
+        </tr>
+        <tr>
+          <td class="tile" style="background-color:#f0eef4;border-radius:6px;padding:0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td height="{{ day.spacer }}" style="height:{{ day.spacer }}px;line-height:{{ day.spacer }}px;font-size:0;">&nbsp;</td>
+              </tr>
+              <tr>
+                <td height="{{ day.height }}" class="{{ '' if day.count else 'tile' }}"
+                    style="height:{{ day.height }}px;line-height:{{ day.height }}px;font-size:0;
+                           background-color:{{ '#2f6bed' if day.is_best else ('#93b2f6' if day.count else '#f0eef4') }};
+                           border-radius:6px;">&nbsp;</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" class="muted" style="padding-top:7px;font-size:11px;line-height:16px;color:#9d9aa6;">
+            {{ day.initial }}
+          </td>
+        </tr>
+      </table>
+    </td>
+    {% endfor %}
+  </tr>
+</table>
+{% endif %}
+
+{% if most_cheered %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;">
+  <tr>
+    <td class="tile" style="background-color:#f7f6f9;border-radius:10px;padding:16px 20px;">
+      <p class="muted" style="margin:0 0 4px;font-size:12px;line-height:18px;color:#77747f;">Most cheered</p>
+      <p class="text" style="margin:0;font-size:15px;line-height:23px;font-weight:600;color:#14131a;">
+        {{ most_cheered.title }}
+      </p>
+      <p class="muted" style="margin:2px 0 0;font-size:13px;line-height:20px;color:#77747f;">
+        {{ most_cheered.count }} {{ 'cheer' if most_cheered.count == 1 else 'cheers' }}
+      </p>
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+{% with url=app_url, label="Open Achivy", last=True %}{% include "_button.html.j2" %}{% endwith %}
+{% endblock %}
+{% block footer %}You are receiving your weekly recap. Turn it off in notification settings.{% endblock %}

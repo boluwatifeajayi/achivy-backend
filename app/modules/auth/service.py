@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.email import Email, get_mailer
+from app.adapters.email import get_mailer, messages
 from app.core.config import settings
 from app.core.database import utcnow
 from app.core.deps import get_user_by_email, get_user_by_handle
@@ -177,18 +177,7 @@ async def start_password_reset(session: AsyncSession, email: str) -> None:
     await session.flush()
 
     link = settings.password_reset_link_template.format(token=raw)
-    await get_mailer().send(
-        Email(
-            to=user.email,
-            subject="Reset your Achivy password",
-            text=(
-                f"Hi {user.name},\n\n"
-                f"Tap this link to choose a new password:\n{link}\n\n"
-                f"It works once and expires in {settings.password_reset_ttl_minutes} minutes.\n"
-                "If you didn't ask for this, you can ignore this email."
-            ),
-        )
-    )
+    await get_mailer().send(messages.password_reset(to=user.email, name=user.name, reset_url=link))
 
 
 async def finish_password_reset(session: AsyncSession, raw_token: str, password: str) -> None:
@@ -230,4 +219,18 @@ async def soft_delete_account(session: AsyncSession, user: User) -> datetime:
     user.deleted_at = now
     user.purge_at = purge_at
     await revoke_all_sessions(session, user.id)
+
+    # Destructive and irreversible after the window, so it is confirmed in
+    # writing — and that mail is also how someone learns their account was
+    # deleted by a person who should not have had access.
+    await get_mailer().send(
+        messages.account_deleted(
+            to=user.email,
+            name=user.name,
+            purge_at=purge_at,
+            goals_completed=user.goals_completed,
+            best_streak=user.best_streak,
+            xp=user.xp,
+        )
+    )
     return purge_at

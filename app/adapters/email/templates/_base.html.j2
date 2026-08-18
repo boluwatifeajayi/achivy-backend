@@ -1,0 +1,90 @@
+{#
+  Email layout.
+
+  Email clients are not browsers. The constraints this file works around:
+    * no external stylesheets and unreliable <style> support, so everything
+      that must survive is inlined
+    * no flexbox or grid in Outlook, so layout is tables
+    * images blocked by default, so nothing meaningful is an image
+    * Gmail clips messages past ~102KB, so the markup stays small
+#}
+<!doctype html>
+<html lang="en" style="margin:0;padding:0;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{ subject }}</title>
+<style>
+  /* Honoured by Apple Mail and iOS Mail; everything else falls back to the
+     inline light styles, which is why those are never omitted. */
+  @media (prefers-color-scheme: dark) {
+    .bg      { background-color: #17161a !important; }
+    .card    { background-color: #201f25 !important; border-color: #34323b !important; }
+    .text    { color: #ecebf0 !important; }
+    .muted   { color: #a3a1ad !important; }
+    .rule    { border-color: #34323b !important; }
+    .tile    { background-color: #2a2830 !important; }
+  }
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .pad       { padding-left: 24px !important; padding-right: 24px !important; }
+    .stat      { display: block !important; width: 100% !important; }
+  }
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background-color:#f4f3f6;">
+  {# The preview line inboxes show next to the subject. Hidden in the body. #}
+  <div style="display:none;font-size:1px;color:#f4f3f6;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    {{ preheader }}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+         class="bg" style="background-color:#f4f3f6;">
+    <tr>
+      <td align="center" style="padding:32px 12px;">
+
+        <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0"
+               border="0" style="width:600px;max-width:600px;">
+
+          <tr>
+            <td class="pad" style="padding:0 8px 20px;">
+              <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+                           font-size:19px;font-weight:700;letter-spacing:-0.4px;color:#2f6bed;">Achivy</span>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="card" style="background-color:#ffffff;border:1px solid #e5e3ea;border-radius:14px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td class="pad" style="padding:36px 40px 40px;
+                             font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+                    {% block content %}{% endblock %}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="pad" style="padding:22px 8px 0;
+                       font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+              <p class="muted" style="margin:0 0 6px;font-size:12px;line-height:19px;color:#77747f;">
+                {% block footer %}You are receiving this because you have an Achivy account.{% endblock %}
+              </p>
+              <p class="muted" style="margin:0;font-size:12px;line-height:19px;color:#77747f;">
+                Achivy{% if show_settings_link %} &middot; <a href="{{ settings_url }}" class="muted"
+                   style="color:#77747f;text-decoration:underline;">Notification settings</a>{% endif %}
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

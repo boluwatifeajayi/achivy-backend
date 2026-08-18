@@ -1,0 +1,44 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<h1 class="text" style="margin:0 0 14px;font-size:23px;line-height:30px;font-weight:700;letter-spacing:-0.3px;color:#14131a;">
+  Your account is scheduled for deletion
+</h1>
+<p class="text" style="margin:0 0 22px;font-size:15px;line-height:24px;color:#3d3b45;">
+  Hi {{ first_name }}, your Achivy account is now hidden everywhere and will be permanently
+  deleted on <strong style="color:#14131a;" class="text">{{ purge_date }}</strong>.
+</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+  <tr>
+    <td class="tile" style="background-color:#f7f6f9;border-radius:10px;padding:18px 20px;">
+      <p class="muted" style="margin:0 0 6px;font-size:12px;line-height:18px;letter-spacing:0.4px;text-transform:uppercase;color:#77747f;">
+        What you are giving up
+      </p>
+      <p class="text" style="margin:0;font-size:15px;line-height:24px;color:#3d3b45;">
+        {{ goals_completed }} completed {{ 'task' if goals_completed_raw == 1 else 'tasks' }},
+        a {{ best_streak }} day best streak, and {{ xp }} XP.
+      </p>
+    </td>
+  </tr>
+</table>
+
+{% if reply_to %}
+<p class="text" style="margin:0 0 24px;font-size:15px;line-height:24px;color:#3d3b45;">
+  Changed your mind? Reply to this email before {{ purge_date }} and we can bring it back.
+  After that the data is gone for good.
+</p>
+{% else %}
+<p class="text" style="margin:0 0 24px;font-size:15px;line-height:24px;color:#3d3b45;">
+  Until {{ purge_date }} the account can still be recovered. After that the data is gone
+  for good and cannot be restored.
+</p>
+{% endif %}
+
+<hr class="rule" style="border:none;border-top:1px solid #e5e3ea;margin:0 0 20px;">
+
+<p class="muted" style="margin:0;font-size:13px;line-height:21px;color:#77747f;">
+  Didn't do this? {% if reply_to %}Reply straight away &mdash; someone{% else %}Someone{% endif %}
+  may have access to your account.
+</p>
+{% endblock %}
+{% block footer %}You are receiving this because a deletion was requested for {{ email }}.{% endblock %}

@@ -1,0 +1,20 @@
+Your account is scheduled for deletion
+
+Hi {{ first_name }}, your Achivy account is now hidden everywhere and will be
+permanently deleted on {{ purge_date }}.
+
+What you are giving up: {{ goals_completed }} completed tasks, a {{ best_streak }} day
+best streak, and {{ xp }} XP.
+
+{% if reply_to %}Changed your mind? Reply to this email before {{ purge_date }} and we can
+bring it back. After that the data is gone for good.
+
+Didn't do this? Reply straight away - someone may have access to your account.
+{% else %}Until {{ purge_date }} the account can still be recovered. After that the data
+is gone for good.
+
+Didn't do this? Someone may have access to your account.
+{% endif %}
+
+--
+Achivy

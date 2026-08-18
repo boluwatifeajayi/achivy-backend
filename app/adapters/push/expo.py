@@ -10,13 +10,12 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 
-EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 BATCH_SIZE = 100
 
 
 class ExpoPushSender(PushSender):
     def __init__(self, access_token: str = "") -> None:
-        self.access_token = access_token
+        self.access_token = access_token or settings.expo_access_token
 
     async def send(self, messages: list[PushMessage]) -> None:
         if not settings.push_enabled or not messages:
@@ -39,7 +38,9 @@ class ExpoPushSender(PushSender):
                     }
                     for m in batch
                 ]
-                response = await client.post(EXPO_PUSH_URL, json=payload, headers=headers)
+                response = await client.post(
+                    settings.expo_push_api_url, json=payload, headers=headers
+                )
                 response.raise_for_status()
                 # Receipt ids come back here; polling them is what tells us a
                 # token is dead. That job lands with the notifications module.

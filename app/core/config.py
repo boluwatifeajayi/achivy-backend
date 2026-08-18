@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     rate_limit_backend: Literal["memory", "redis"] = "memory"
     idempotency_backend: Literal["postgres", "redis"] = "postgres"
     redis_url: str = ""
+    redis_key_prefix: str = "achivy"
     rate_limit_enabled: bool = True
     idempotency_ttl_hours: int = 24
 
@@ -81,6 +82,12 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_use_tls: bool = False
     email_from: str = "Achivy <hello@achivy.test>"
+    # Applied as a Reply-To header. Empty means transactional mail does
+    # not invite a reply, and the copy adjusts to match.
+    email_reply_to: str = ""
+    # Staging safety valve: send every message to one inbox instead of to real
+    # people. Empty in production.
+    email_sandbox_redirect: str = ""
     password_reset_link_template: str = "achivy://reset-password?token={token}"
 
     # -- social sign-in ---------------------------------------------------
@@ -98,6 +105,9 @@ class Settings(BaseSettings):
     push_enabled: bool = False
     # Sent in the user's own evening, not on a UTC schedule.
     streak_risk_push_local_hour: int = 20
+    expo_access_token: str = ""
+    expo_push_api_url: str = "https://exp.host/--/api/v2/push/send"
+    expo_push_receipt_url: str = "https://exp.host/--/api/v2/push/getPushNotificationReceipts"
 
     # -- realtime ---------------------------------------------------------
     realtime_mode: Literal["poll", "ws"] = "poll"
@@ -105,6 +115,18 @@ class Settings(BaseSettings):
     # Forces a reconnect so an idle socket cannot pin a Cloud Run instance
     # overnight. The client reconnects invisibly.
     ws_max_session_seconds: int = 900
+    ws_path: str = "/v1/ws"
+    ws_heartbeat_seconds: int = 30
+    ws_pubsub_backend: Literal["memory", "redis"] = "memory"
+    # Returned to the client so the poll cadence is server-controlled.
+    poll_interval_seconds_chat: int = 4
+    poll_interval_seconds_default: int = 30
+
+    # -- observability ----------------------------------------------------
+    # Declared and documented; the SDK is wired when the DSN is real.
+    sentry_dsn: str = ""
+    sentry_environment: str = "local"
+    sentry_traces_sample_rate: float = 0.0
 
     # -- misc -------------------------------------------------------------
     default_timezone: str = "UTC"

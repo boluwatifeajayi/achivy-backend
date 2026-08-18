@@ -29,7 +29,6 @@ router = APIRouter(tags=["realtime"])
 
 CLOSE_POLICY_VIOLATION = 1008
 CLOSE_GOING_AWAY = 1001
-HEARTBEAT_SECONDS = 30
 
 
 class Connection:
@@ -115,7 +114,8 @@ async def websocket_endpoint(
 
                 try:
                     message = await asyncio.wait_for(
-                        websocket.receive_json(), timeout=min(HEARTBEAT_SECONDS, remaining)
+                        websocket.receive_json(),
+                        timeout=min(settings.ws_heartbeat_seconds, remaining),
                     )
                 except TimeoutError:
                     await connection.send({"type": "ping"})
