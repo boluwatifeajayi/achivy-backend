@@ -43,7 +43,12 @@ revision: ## Autogenerate a migration: make revision m="add tasks"
 downgrade: ## Roll back one migration
 	$(COMPOSE) run --rm api alembic downgrade -1
 
-seed: ## Seed editorial groups (idempotent)
+check: ## Everything CI runs — do this before pushing
+	$(COMPOSE) run --rm --no-deps api ruff check .
+	$(COMPOSE) run --rm --no-deps api ruff format --check .
+	$(COMPOSE) run --rm api pytest -q
+
+seed: ## Seed editorial groups, shop items and legal docs (idempotent)
 	$(COMPOSE) run --rm api python -m app.seeds
 
 psql: ## Open a psql shell
@@ -52,4 +57,4 @@ psql: ## Open a psql shell
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check psql smoke

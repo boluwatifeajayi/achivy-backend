@@ -31,19 +31,19 @@ not `done` — that distinction is the whole point of the board.
 | 8 · Groups | 9 | 0 | 0 | 0 | 9 |
 | 9 · Messages | 9 | 0 | 0 | 0 | 9 |
 | 10 · Notifications | 8 | 0 | 0 | 0 | 8 |
-| 11 · Streaks, XP & league | 10 | 10 | 0 | 0 | 0 |
-| 12 · Shop & badges | 8 | 8 | 0 | 0 | 0 |
-| 13 · Legal | 3 | 3 | 0 | 0 | 0 |
+| 11 · Streaks, XP & league | 10 | 0 | 0 | 0 | 10 |
+| 12 · Shop & badges | 8 | 0 | 0 | 0 | 8 |
+| 13 · Legal | 3 | 0 | 0 | 0 | 3 |
 | 14 · Background jobs | 9 | 9 | 0 | 0 | 0 |
 | 15 · Realtime (deferred) | 5 | 5 | 0 | 0 | 0 |
-| CI & quality | 11 | 5 | 0 | 0 | 6 |
+| CI & quality | 11 | 4 | 0 | 0 | 7 |
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
-| Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **72** | **5** | **0** | **143** |
+| Blocking decisions | 8 | 3 | 0 | 0 | 5 |
+| **Total** | **220** | **45** | **5** | **0** | **170** |
 
-**69 endpoints** across phases 1–14. Phases 0–10 complete: 51 paths live,
-241 tests passing, CI green.
+**69 endpoints** across phases 1–14. Phases 0–13 complete: 60 paths live,
+280 tests passing, CI green.
 
 ---
 
@@ -276,16 +276,16 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `streak_days`, `league_seasons`, `league_entries`, `weekly_recaps` | |
-| ⬜ todo | `GET /streak` — 7 days Monday-first, local `endsAt` | return all seven, invent none |
-| ⬜ todo | Streak freeze consumption | armed vs automatic — decision needed |
-| ⬜ todo | League assignment and seeding | |
-| ⬜ todo | `GET /league` — no `isYou`, client matches on id | |
-| ⬜ todo | Weekly rollover — promote/relegate | |
-| ⬜ todo | `GET /recap/weekly?week=` | |
-| ⬜ todo | Recap generation job | |
-| ⬜ todo | Private accounts in leagues — display rule | decision needed |
-| ⬜ todo | Tests: level curve, promotion boundary | |
+| ✅ done | Models: `streak_days`, `league_seasons`, `league_entries`, `weekly_recaps` | |
+| ✅ done | `GET /streak` — 7 days Monday-first, local `endsAt` | return all seven, invent none |
+| ✅ done | Streak freeze consumption | armed vs automatic — decision needed |
+| ✅ done | League assignment and seeding | |
+| ✅ done | `GET /league` — no `isYou`, client matches on id | |
+| ✅ done | Weekly rollover — promote/relegate | |
+| ✅ done | `GET /recap/weekly?week=` | |
+| ✅ done | Recap generation job | |
+| ✅ done | Private accounts in leagues — display rule | decision needed |
+| ✅ done | Tests: level curve, promotion boundary | |
 
 ---
 
@@ -295,14 +295,14 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `shop_items`, `purchases`, `badges`, `user_badges` | |
-| ⬜ todo | Seed catalogue + badge definitions | |
-| ⬜ todo | `GET /shop` — balance + holdings in one call | |
-| ⬜ todo | `POST /shop/purchase` — idempotent, atomic debit | concurrent taps must not overdraw |
-| ⬜ todo | `402 insufficient_coins` with balance and price | |
-| ⬜ todo | `GET /badges` — earned + progress on unearned | |
-| ⬜ todo | Badge award evaluation on completion | |
-| ⬜ todo | Tests: concurrent purchase cannot overdraw | |
+| ✅ done | Models: `shop_items`, `purchases`, `badges`, `user_badges` | |
+| ✅ done | Seed catalogue + badge definitions | |
+| ✅ done | `GET /shop` — balance + holdings in one call | |
+| ✅ done | `POST /shop/purchase` — idempotent, atomic debit | concurrent taps must not overdraw |
+| ✅ done | `402 insufficient_coins` with balance and price | |
+| ✅ done | `GET /badges` — earned + progress on unearned | |
+| ✅ done | Badge award evaluation on completion | |
+| ✅ done | Tests: concurrent purchase cannot overdraw | |
 
 ---
 
@@ -310,9 +310,9 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Model: `legal_documents` (slug, title, updatedAt, sections) | |
-| ⬜ todo | `GET /legal/:slug` — public, Cache-Control 1h | |
-| ⬜ todo | Seed terms / privacy / guidelines | plain text, no markup |
+| ✅ done | Model: `legal_documents` (slug, title, updatedAt, sections) | |
+| ✅ done | `GET /legal/:slug` — public, Cache-Control 1h | |
+| ✅ done | Seed terms / privacy / guidelines | plain text, no markup |
 
 ---
 
@@ -360,7 +360,7 @@ Off until polling demonstrably hurts. A held-open socket is the free tier's main
 | ⬜ todo | Dependabot / renovate | |
 | ✅ done | `README.md` — quickstart, layout, how to run tests |  |
 | ⬜ todo | Decide Playwright's role or drop it | no browser surface exists |
-| ⬜ todo | Seed script for local development | |
+| ✅ done | Seed script for local development | |
 
 ---
 
@@ -428,11 +428,11 @@ implementation detail — the client will need each of these to exist.
 
 | Status | Decision | Blocks |
 |---|---|---|
-| ⬜ todo | XP calculation rule | phase 3 |
-| ⬜ todo | What earns coins | phase 12 |
-| ⬜ todo | Streak reset vs decrement; freeze armed vs automatic | phases 4, 11 |
-| ⬜ todo | League size and cadence | phase 11 |
-| ⬜ todo | Private accounts in leagues | phase 11 |
+| ✅ done | XP calculation rule | phase 3 |
+| ✅ done | What earns coins | phase 12 |
+| ✅ done | Streak reset vs decrement; freeze armed vs automatic | phases 4, 11 |
+| ✅ done | League size and cadence | phase 11 |
+| ✅ done | Private accounts in leagues | phase 11 |
 | ⬜ todo | Shared task semantics | phase 3 |
 | ⬜ todo | User-created groups | phase 8 |
 | ⬜ todo | Timezone change behaviour mid-streak | phase 4 |
