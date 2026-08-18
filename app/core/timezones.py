@@ -37,8 +37,13 @@ def day_bounds(day: date, timezone: str) -> tuple[datetime, datetime]:
 
 
 def local_midnight(day: date, timezone: str) -> datetime:
-    """The instant this local day ends."""
-    return day_bounds(day, timezone)[1]
+    """The instant this local day ends, expressed in the user's own offset.
+
+    The contract's example is 2026-08-19T00:00:00+01:00, not the same instant
+    written as 23:00Z — the client renders "ends in 9h" from it, and a UTC
+    rendering of a local midnight reads as the wrong time of day.
+    """
+    return datetime.combine(day + timedelta(days=1), time.min, tzinfo=zone_of(timezone))
 
 
 def local_hour_of(moment: datetime, timezone: str) -> int:

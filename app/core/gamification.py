@@ -113,3 +113,48 @@ def xp_for_next_level(xp: int) -> int:
 # bug the first time a user notices.
 STREAK_RESETS_TO_ZERO = True
 STREAK_FREEZE_MUST_BE_ARMED = True
+
+
+# --------------------------------------------------------------------------
+# League
+# --------------------------------------------------------------------------
+# The mock shows five people; real leagues run 20-30 on a weekly cycle. These
+# are the placeholder cutoffs the contract asked to be replaced.
+LEAGUE_SIZE = 25
+LEAGUE_PROMOTE_TOP = 5
+LEAGUE_RELEGATE_BOTTOM = 5
+
+LEAGUE_TIERS = [
+    "Bronze",
+    "Silver",
+    "Gold",
+    "Platinum",
+    "Diamond",
+]
+LEAGUE_DIVISIONS = ["III", "II", "I"]
+
+
+def tier_name(tier: int) -> str:
+    """Tier 0 is Bronze III; each step up moves through the divisions first."""
+    tier = max(0, min(tier, len(LEAGUE_TIERS) * len(LEAGUE_DIVISIONS) - 1))
+    band = LEAGUE_TIERS[tier // len(LEAGUE_DIVISIONS)]
+    division = LEAGUE_DIVISIONS[tier % len(LEAGUE_DIVISIONS)]
+    return f"{band} {division}"
+
+
+MAX_TIER = len(LEAGUE_TIERS) * len(LEAGUE_DIVISIONS) - 1
+
+
+def promote_relegate(rank: int, total: int) -> str:
+    """Where a finishing rank lands you."""
+    if rank <= LEAGUE_PROMOTE_TOP:
+        return "promoted"
+    if total >= LEAGUE_SIZE and rank > total - LEAGUE_RELEGATE_BOTTOM:
+        return "relegated"
+    return "stayed"
+
+
+# Private accounts still appear on the leaderboard — a leaderboard with holes
+# in it is not a ranking — but anonymised, so privacy costs a name rather than
+# a place.
+ANONYMOUS_LEAGUE_NAME = "Achiver"

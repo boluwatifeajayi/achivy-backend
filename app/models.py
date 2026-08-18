@@ -19,11 +19,18 @@ from app.modules.climbs.models import (
 )
 from app.modules.feed.models import Comment, Post, PostLike, PostReaction, PostReport
 from app.modules.groups.models import Group, GroupGoal, GroupMember
+from app.modules.legal.models import LegalDocument
 from app.modules.media.models import MediaObject
 from app.modules.messages.models import Conversation, ConversationParticipant, Message
 from app.modules.notifications.models import Notification, NotificationActor
-from app.modules.progress.models import StreakDay
-from app.modules.shop.models import UserBadge
+from app.modules.progress.models import (
+    LeagueEntry,
+    LeagueSeason,
+    StreakDay,
+    StreakFreeze,
+    WeeklyRecap,
+)
+from app.modules.shop.models import InventoryItem, Purchase, ShopItem, UserBadge
 from app.modules.social.models import Block, Follow, FollowRequest, Nudge
 from app.modules.tasks.models import Task, TaskCompletion
 from app.modules.users.models import HandleChange, PushToken, User, UserSettings
@@ -48,6 +55,7 @@ __all__ = [
     "IdempotencyKey",
     "Conversation",
     "ConversationParticipant",
+    "LegalDocument",
     "MediaObject",
     "Message",
     "OAuthIdentity",
@@ -58,7 +66,14 @@ __all__ = [
     "PostReaction",
     "PostReport",
     "PushToken",
+    "LeagueEntry",
+    "LeagueSeason",
     "StreakDay",
+    "StreakFreeze",
+    "WeeklyRecap",
+    "InventoryItem",
+    "Purchase",
+    "ShopItem",
     "UserBadge",
     "RefreshToken",
     "Task",

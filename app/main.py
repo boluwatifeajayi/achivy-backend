@@ -65,10 +65,13 @@ from app.modules.climbs.router import router as climbs_router  # noqa: E402
 from app.modules.feed.router import router as feed_router  # noqa: E402
 from app.modules.groups.router import router as groups_router  # noqa: E402
 from app.modules.health.router import router as health_router  # noqa: E402
+from app.modules.legal.router import router as legal_router  # noqa: E402
 from app.modules.media.router import router as media_router  # noqa: E402
 from app.modules.messages.router import router as messages_router  # noqa: E402
 from app.modules.notifications import subscribers as notification_subscribers  # noqa: E402
 from app.modules.notifications.router import router as notifications_router  # noqa: E402
+from app.modules.progress.router import router as progress_router  # noqa: E402
+from app.modules.shop.router import router as shop_router  # noqa: E402
 from app.modules.social.router import router as social_router  # noqa: E402
 from app.modules.tasks.router import router as tasks_router  # noqa: E402
 from app.modules.users.router import router as users_router  # noqa: E402
@@ -87,6 +90,9 @@ app.include_router(feed_router, prefix=API_PREFIX)
 app.include_router(groups_router, prefix=API_PREFIX)
 app.include_router(messages_router, prefix=API_PREFIX)
 app.include_router(notifications_router, prefix=API_PREFIX)
+app.include_router(progress_router, prefix=API_PREFIX)
+app.include_router(shop_router, prefix=API_PREFIX)
+app.include_router(legal_router, prefix=API_PREFIX)
 
 # Importing the module registers its handlers on the event bus.
 notification_subscribers.register()
