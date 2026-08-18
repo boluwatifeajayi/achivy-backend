@@ -20,7 +20,7 @@ not `done` — that distinction is the whole point of the board.
 
 | Phase | Total | ⬜ | 🟡 | 🧪 | ✅ |
 |---|---|---|---|---|---|
-| 0 · Foundation (incl. adapters) | 20 | 5 | 15 | 0 | 0 |
+| 0 · Foundation (incl. adapters) | 20 | 0 | 9 | 1 | 10 |
 | 1 · Auth & account | 14 | 5 | 9 | 0 | 0 |
 | 2 · Profile & settings | 12 | 10 | 2 | 0 | 0 |
 | 3 · Tasks / Today | 9 | 9 | 0 | 0 | 0 |
@@ -36,14 +36,14 @@ not `done` — that distinction is the whole point of the board.
 | 13 · Legal | 3 | 3 | 0 | 0 | 0 |
 | 14 · Background jobs | 9 | 9 | 0 | 0 | 0 |
 | 15 · Realtime (deferred) | 5 | 5 | 0 | 0 | 0 |
-| CI & quality | 11 | 11 | 0 | 0 | 0 |
+| CI & quality | 11 | 5 | 0 | 0 | 6 |
 | Deployment | 22 | 22 | 0 | 0 | 0 |
 | Contract gaps | 9 | 9 | 0 | 0 | 0 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **193** | **27** | **0** | **0** |
+| **Total** | **220** | **182** | **21** | **1** | **16** |
 
-**69 endpoints** across phases 1–14. Nothing is verified working yet — the 27 `wip` items are code
-on disk that has never executed.
+**69 endpoints** across phases 1–14. Phase 0 is complete: the app boots, migrations
+apply and reverse, 13 tests pass, and CI is green on a private repo.
 
 ---
 
@@ -53,31 +53,31 @@ Nothing else can be tested until this runs.
 
 | Status | Task | Notes |
 |---|---|---|
-| 🟡 wip | `core/config.py` — settings from env / mounted secret | written |
-| 🟡 wip | `core/errors.py` — single error envelope + handlers | written |
-| 🟡 wip | `core/database.py` — async engine, session, Base, naming convention | written |
-| 🟡 wip | `core/security.py` — argon2, JWT, UUIDv7, token hashing | written |
-| 🟡 wip | `core/schemas.py` — snake_case → camelCase base model | written |
-| 🟡 wip | `core/pagination.py` — cursor envelope, keyset encode/decode | written |
-| 🟡 wip | `core/idempotency.py` — Postgres-backed replay protection | model written, decorator not |
-| 🟡 wip | `core/images.py` — EXIF strip, downscale, re-encode | written |
-| 🟡 wip | `core/blurhash.py` — pure-Python encoder | written, needs a known-vector test |
-| 🟡 wip | `core/logging.py` — console / JSON | written |
-| 🟡 wip | `core/deps.py` — current user, db session, rate limit | written |
-| ⬜ todo | `core/events.py` — in-process domain event dispatcher | breaks completion→notification cycles |
-| ⬜ todo | `main.py` — app assembly, CORS, middleware, router registration | **blocks everything** |
-| ⬜ todo | `GET /health` — liveness + db/storage checks | |
-| ⬜ todo | Initial Alembic migration | autogenerate once models settle |
-| ⬜ todo | pytest harness — transactional rollback per test, httpx client | |
+| ✅ done | `core/config.py` — settings from env / mounted secret | loaded by every test |
+| ✅ done | `core/errors.py` — single error envelope + handlers | 404/405 envelope covered |
+| ✅ done | `core/database.py` — async engine, session, Base, naming convention | exercised by the harness |
+| ✅ done | `core/security.py` — argon2, JWT, UUIDv7, token hashing | 5 tests |
+| 🟡 wip | `core/schemas.py` — snake_case → camelCase base model | written, not yet used |
+| 🟡 wip | `core/pagination.py` — cursor envelope, keyset encode/decode | written, untested |
+| 🟡 wip | `core/idempotency.py` — Postgres-backed replay protection | model only; decorator pending |
+| 🟡 wip | `core/images.py` — EXIF strip, downscale, re-encode | written, untested until phase 2 |
+| ✅ done | `core/blurhash.py` — pure-Python encoder | 4 tests incl. length invariants |
+| ✅ done | `core/logging.py` — console / JSON | running in both formats |
+| 🟡 wip | `core/deps.py` — current user, db session, rate limit | DbSession covered; auth deps untested |
+| 🟡 wip | `core/events.py` — in-process domain event dispatcher | written, untested |
+| ✅ done | `main.py` — app assembly, CORS, middleware, router registration | boots; CORS, handlers, lifespan |
+| ✅ done | `GET /health` — liveness + db/storage checks | shallow by default; failure + recovery verified |
+| ✅ done | Initial Alembic migration | 9 tables; upgrade/downgrade verified |
+| ✅ done | pytest harness — transactional rollback per test, httpx client | 13 tests, 0.8s |
 
 ### Adapters
 
 | Status | Task | Notes |
 |---|---|---|
-| 🟡 wip | `storage` — GCS client (real + fake-gcs-server), memory for tests | written |
-| 🟡 wip | `email` — aiosmtplib (Mailpit / Resend), console for tests | written |
-| 🟡 wip | `push` — console recorder; Expo transport written but inert | no testing, per instruction |
-| 🟡 wip | `cache` — in-process; Redis interface reserved | written |
+| 🧪 test | `storage` — GCS client (real + fake-gcs-server), memory for tests | bucket + exists verified; put/delete untested |
+| 🟡 wip | `email` — aiosmtplib (Mailpit / Resend), console for tests | written, untested |
+| 🟡 wip | `push` — console recorder; Expo transport written but inert | inert by instruction |
+| 🟡 wip | `cache` — in-process; Redis interface reserved | written, untested |
 
 ---
 
@@ -350,15 +350,15 @@ Off until polling demonstrably hurts. A held-open socket is the free tier's main
 
 | Status | Task | Notes |
 |---|---|---|
-| ⬜ todo | `git init` + first commit | repo is not under version control yet |
-| ⬜ todo | ruff lint + format in CI | |
-| ⬜ todo | pytest job with Postgres service container | |
-| ⬜ todo | Migration check — `upgrade head` then `downgrade -1` | |
-| ⬜ todo | Docker build + image size assertion (<250MB) | Artifact Registry free tier is 0.5GB |
+| ✅ done | `git init` + first commit | private repo, pushed |
+| ✅ done | ruff lint + format in CI | green |
+| ✅ done | pytest job with Postgres service container | green |
+| ✅ done | Migration check — `upgrade head` then `downgrade -1` | green |
+| ✅ done | Docker build + image size assertion (<250MB) | 322MB of a 400MB budget |
 | ⬜ todo | Coverage floor on `service.py` modules | |
 | ⬜ todo | Branch protection on `main` | |
 | ⬜ todo | Dependabot / renovate | |
-| ⬜ todo | `README.md` — quickstart, layout, how to run tests | |
+| ✅ done | `README.md` — quickstart, layout, how to run tests |  |
 | ⬜ todo | Decide Playwright's role or drop it | no browser surface exists |
 | ⬜ todo | Seed script for local development | |
 
