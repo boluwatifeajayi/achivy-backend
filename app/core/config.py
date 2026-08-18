@@ -68,6 +68,10 @@ class Settings(BaseSettings):
     avatar_thumb_px: int = 128
     proof_max_edge_px: int = 1440
     proof_jpeg_quality: int = 80
+    proof_retention_days: int = 90
+    # Uploaded-but-never-saved media is swept after this. A GCS lifecycle
+    # rule on tmp/ is the backstop if the job stops running.
+    media_orphan_sweep_minutes: int = 60
 
     # -- email ------------------------------------------------------------
     email_backend: Literal["smtp", "console"] = "smtp"
@@ -92,6 +96,8 @@ class Settings(BaseSettings):
     # -- push (no sending in development) ---------------------------------
     push_backend: Literal["console", "expo"] = "console"
     push_enabled: bool = False
+    # Sent in the user's own evening, not on a UTC schedule.
+    streak_risk_push_local_hour: int = 20
 
     # -- realtime ---------------------------------------------------------
     realtime_mode: Literal["poll", "ws"] = "poll"
@@ -100,6 +106,9 @@ class Settings(BaseSettings):
     # -- misc -------------------------------------------------------------
     default_timezone: str = "UTC"
     internal_job_token: str = ""
+    # Cloud Scheduler's identity. Empty means OIDC is not accepted and only
+    # the shared token works, which is the local and CI case.
+    internal_job_service_account: str = ""
 
     @property
     def cors_origins(self) -> list[str]:
