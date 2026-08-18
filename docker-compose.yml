@@ -1,0 +1,65 @@
+# Local development stack. Nothing here touches a cloud account.
+#
+#   postgres  -> stands in for Neon      (identical: it IS Postgres)
+#   fake-gcs  -> stands in for Cloud Storage (identical: same google-cloud-storage client)
+#   mailpit   -> stands in for Resend    (identical: same SMTP client)
+#
+# Push has no emulator, so PUSH_BACKEND=console logs payloads instead.
+
+name: achivy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: achivy
+      POSTGRES_PASSWORD: achivy
+      POSTGRES_DB: achivy
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U achivy -d achivy"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI -> http://localhost:8025
+    environment:
+      MP_MAX_MESSAGES: 500
+
+  gcs:
+    image: fsouza/fake-gcs-server:latest
+    command: >
+      -scheme http -host 0.0.0.0 -port 4443
+      -public-host localhost:4443
+      -backend memory
+    ports: ["4443:4443"]
+
+  api:
+    build:
+      context: .
+      target: dev
+    depends_on:
+      postgres: {condition: service_healthy}
+      mailpit: {condition: service_started}
+      gcs: {condition: service_started}
+    ports: ["8080:8080"]
+    volumes:
+      - .:/srv
+    environment:
+      # Container-internal hostnames override the localhost values in .env,
+      # so the same .env works whether you run in Docker or on the host.
+      DATABASE_URL: postgresql+asyncpg://achivy:achivy@postgres:5432/achivy
+      DATABASE_URL_SYNC: postgresql+psycopg://achivy:achivy@postgres:5432/achivy
+      SMTP_HOST: mailpit
+      GCS_API_ENDPOINT: http://gcs:4443
+      MEDIA_CDN_BASE_URL: http://localhost:4443/achivy-media
+      WATCHFILES_FORCE_POLLING: "true"
+    env_file: [.env.dev]
+
+volumes:
+  pgdata:

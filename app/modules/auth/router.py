@@ -1,0 +1,132 @@
+from fastapi import APIRouter, Query, Request, Response, status
+
+from app.core.deps import CurrentUser, DbSession, client_ip, get_user_by_handle, rate_limit
+from app.core.errors import ValidationFailed
+from app.modules.auth import service
+from app.modules.auth.schemas import (
+    ForgotPasswordIn,
+    HandleAvailableOut,
+    LoginIn,
+    OAuthIn,
+    RefreshIn,
+    ResetPasswordIn,
+    SessionOut,
+    SignupIn,
+    normalise_handle,
+)
+from app.modules.users.schemas import UserOut
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/signup", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
+async def signup(payload: SignupIn, session: DbSession) -> SessionOut:
+    """Signup is a three-step wizard client-side but a single request, so a
+    partial account never exists."""
+    user = await service.create_user(
+        session,
+        email=payload.email,
+        name=payload.name,
+        handle=payload.handle,
+        password=payload.password,
+    )
+    access, refresh, expires_in = await service.issue_session(session, user)
+    return SessionOut(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=expires_in,
+        user=UserOut.from_user(user, viewer=user),
+    )
+
+
+@router.get("/handle-available", response_model=HandleAvailableOut)
+async def handle_available(
+    request: Request,
+    session: DbSession,
+    handle: str = Query(min_length=1, max_length=30),
+) -> HandleAvailableOut:
+    # This endpoint enumerates users, so it is capped per IP.
+    await rate_limit("handle-check", client_ip(request), limit=30, window_seconds=60)
+
+    try:
+        normalised = normalise_handle(handle)
+    except ValueError as exc:
+        raise ValidationFailed(str(exc), field="handle") from exc
+
+    taken = await get_user_by_handle(session, normalised) is not None
+    return HandleAvailableOut(
+        available=not taken,
+        suggestions=service.handle_suggestions(normalised) if taken else [],
+    )
+
+
+@router.post("/login", response_model=SessionOut)
+async def login(payload: LoginIn, request: Request, session: DbSession) -> SessionOut:
+    await rate_limit("login", client_ip(request), limit=10, window_seconds=300)
+
+    user = await service.authenticate(session, payload.email, payload.password)
+    access, refresh, expires_in = await service.issue_session(session, user)
+    return SessionOut(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=expires_in,
+        user=UserOut.from_user(user, viewer=user),
+    )
+
+
+@router.post("/oauth/{provider}", response_model=SessionOut)
+async def oauth(provider: str, payload: OAuthIn, session: DbSession) -> SessionOut:
+    """Apple / Google native sign-in.
+
+    Written but not yet exercised: verification needs the provider client IDs,
+    which arrive with the mobile build. Until then this returns a clear error
+    rather than pretending to work.
+    """
+    from app.modules.auth import oauth as oauth_service
+
+    user, is_new = await oauth_service.sign_in(session, provider, payload.identity_token)
+    access, refresh, expires_in = await service.issue_session(session, user)
+    return SessionOut(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=expires_in,
+        user=UserOut.from_user(user, viewer=user),
+        is_new_user=is_new,
+    )
+
+
+@router.post("/refresh", response_model=SessionOut)
+async def refresh_session(payload: RefreshIn, session: DbSession) -> SessionOut:
+    user, access, refresh, expires_in = await service.rotate_refresh_token(
+        session, payload.refresh_token
+    )
+    return SessionOut(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=expires_in,
+        user=UserOut.from_user(user, viewer=user),
+    )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(payload: RefreshIn, session: DbSession, _: CurrentUser) -> Response:
+    # Always 204, even if the token was already revoked.
+    await service.revoke_refresh_token(session, payload.refresh_token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password/forgot", status_code=status.HTTP_204_NO_CONTENT)
+async def forgot_password(
+    payload: ForgotPasswordIn, request: Request, session: DbSession
+) -> Response:
+    await rate_limit("forgot", client_ip(request), limit=5, window_seconds=900)
+    # 204 whether or not the address exists — the screen says "we'll send a
+    # link" regardless, and doing otherwise leaks membership.
+    await service.start_password_reset(session, payload.email)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(payload: ResetPasswordIn, session: DbSession) -> Response:
+    await service.finish_password_reset(session, payload.token, payload.password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

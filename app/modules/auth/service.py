@@ -1,0 +1,190 @@
+"""Auth: signup, sessions, refresh rotation, password reset."""
+
+import logging
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.adapters.email import Email, get_mailer
+from app.core.config import settings
+from app.core.database import utcnow
+from app.core.deps import get_user_by_email, get_user_by_handle
+from app.core.errors import EmailTaken, HandleTaken, InvalidCredentials, TokenInvalid
+from app.core.security import (
+    create_access_token,
+    generate_refresh_token,
+    generate_url_token,
+    hash_password,
+    hash_token,
+    new_id,
+    verify_password,
+)
+from app.modules.auth.models import PasswordResetToken, RefreshToken
+from app.modules.users.models import User, UserSettings
+
+log = logging.getLogger(__name__)
+
+
+async def create_user(
+    session: AsyncSession, *, email: str, name: str, handle: str, password: str | None
+) -> User:
+    email = email.lower().strip()
+    handle = handle.lower().strip()
+
+    if await get_user_by_email(session, email):
+        raise EmailTaken()
+    if await get_user_by_handle(session, handle):
+        raise HandleTaken()
+
+    user = User(
+        email=email,
+        name=name.strip(),
+        handle=handle,
+        password_hash=hash_password(password) if password else None,
+        agreed_to_terms_at=utcnow(),
+    )
+    user.settings = UserSettings()
+    session.add(user)
+    await session.flush()
+    return user
+
+
+async def issue_session(
+    session: AsyncSession, user: User, family_id: str | None = None
+) -> tuple[str, str, int]:
+    """Returns (access_token, refresh_token, expires_in)."""
+    access, expires_in = create_access_token(user.id)
+    raw_refresh, refresh_hash = generate_refresh_token()
+
+    session.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=refresh_hash,
+            family_id=family_id or new_id(),
+            expires_at=utcnow() + timedelta(days=settings.refresh_token_ttl_days),
+        )
+    )
+    await session.flush()
+    return access, raw_refresh, expires_in
+
+
+async def authenticate(session: AsyncSession, email: str, password: str) -> User:
+    user = await get_user_by_email(session, email)
+    # Identical failure for an unknown email and a wrong password: revealing
+    # which one is wrong turns the login form into a membership oracle.
+    if user is None or not user.password_hash or not user.is_active:
+        raise InvalidCredentials()
+    if not verify_password(password, user.password_hash):
+        raise InvalidCredentials()
+    return user
+
+
+async def rotate_refresh_token(session: AsyncSession, raw_token: str) -> tuple[User, str, str, int]:
+    token_hash = hash_token(raw_token)
+    result = await session.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+    )
+    token = result.scalar_one_or_none()
+
+    if token is None or token.revoked_at is not None:
+        raise TokenInvalid("Please sign in again.")
+
+    if token.used_at is not None:
+        # A spent token came back: treat it as theft and kill the family.
+        await _revoke_family(session, token.family_id)
+        log.warning("refresh token reuse detected for family %s", token.family_id)
+        raise TokenInvalid("Please sign in again.")
+
+    if token.expires_at <= utcnow():
+        raise TokenInvalid("Please sign in again.")
+
+    user = await session.get(User, token.user_id)
+    if user is None or not user.is_active:
+        raise TokenInvalid("That account is no longer available.")
+
+    token.used_at = utcnow()
+    access, raw_refresh, expires_in = await issue_session(session, user, family_id=token.family_id)
+    return user, access, raw_refresh, expires_in
+
+
+async def revoke_refresh_token(session: AsyncSession, raw_token: str) -> None:
+    result = await session.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_token))
+    )
+    token = result.scalar_one_or_none()
+    if token and token.revoked_at is None:
+        token.revoked_at = utcnow()
+
+
+async def _revoke_family(session: AsyncSession, family_id: str) -> None:
+    result = await session.execute(
+        select(RefreshToken).where(
+            RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None)
+        )
+    )
+    for token in result.scalars():
+        token.revoked_at = utcnow()
+
+
+async def revoke_all_sessions(session: AsyncSession, user_id: str) -> None:
+    result = await session.execute(
+        select(RefreshToken).where(
+            RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
+        )
+    )
+    for token in result.scalars():
+        token.revoked_at = utcnow()
+
+
+async def start_password_reset(session: AsyncSession, email: str) -> None:
+    """Always silent about whether the address exists."""
+    user = await get_user_by_email(session, email)
+    if user is None or not user.is_active:
+        return
+
+    raw, token_hash = generate_url_token()
+    session.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=utcnow() + timedelta(minutes=settings.password_reset_ttl_minutes),
+        )
+    )
+    await session.flush()
+
+    link = settings.password_reset_link_template.format(token=raw)
+    await get_mailer().send(
+        Email(
+            to=user.email,
+            subject="Reset your Achivy password",
+            text=(
+                f"Hi {user.name},\n\n"
+                f"Tap this link to choose a new password:\n{link}\n\n"
+                f"It works once and expires in {settings.password_reset_ttl_minutes} minutes.\n"
+                "If you didn't ask for this, you can ignore this email."
+            ),
+        )
+    )
+
+
+async def finish_password_reset(session: AsyncSession, raw_token: str, password: str) -> None:
+    result = await session.execute(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_token(raw_token))
+    )
+    token = result.scalar_one_or_none()
+    if token is None or token.used_at is not None or token.expires_at <= utcnow():
+        raise TokenInvalid("That reset link is no longer valid.")
+
+    user = await session.get(User, token.user_id)
+    if user is None or not user.is_active:
+        raise TokenInvalid("That reset link is no longer valid.")
+
+    user.password_hash = hash_password(password)
+    token.used_at = utcnow()
+    await revoke_all_sessions(session, user.id)
+
+
+def handle_suggestions(handle: str) -> list[str]:
+    base = handle[:16]
+    return [f"{base}1", f"{base}_", f"{base}22"]

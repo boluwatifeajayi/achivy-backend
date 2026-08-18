@@ -1,0 +1,52 @@
+.DEFAULT_GOAL := help
+COMPOSE := docker compose
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+up: ## Start the whole stack
+	$(COMPOSE) up -d
+	@echo "api      http://localhost:8080"
+	@echo "docs     http://localhost:8080/docs"
+	@echo "mailpit  http://localhost:8025"
+
+down: ## Stop everything
+	$(COMPOSE) down
+
+reset: ## Stop and delete the database volume
+	$(COMPOSE) down -v
+
+logs: ## Tail the api logs
+	$(COMPOSE) logs -f api
+
+sh: ## Shell inside the api container
+	$(COMPOSE) run --rm api bash
+
+test: ## Run the test suite
+	$(COMPOSE) run --rm api pytest -q
+
+test-v: ## Run the test suite, verbose
+	$(COMPOSE) run --rm api pytest -vv
+
+lint: ## Lint
+	$(COMPOSE) run --rm --no-deps api ruff check .
+
+fmt: ## Format
+	$(COMPOSE) run --rm --no-deps api ruff format .
+
+migrate: ## Apply migrations
+	$(COMPOSE) run --rm api alembic upgrade head
+
+revision: ## Autogenerate a migration: make revision m="add tasks"
+	$(COMPOSE) run --rm api alembic revision --autogenerate -m "$(m)"
+
+downgrade: ## Roll back one migration
+	$(COMPOSE) run --rm api alembic downgrade -1
+
+psql: ## Open a psql shell
+	$(COMPOSE) exec postgres psql -U achivy -d achivy
+
+smoke: ## Curl the health endpoint
+	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
+
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade psql smoke

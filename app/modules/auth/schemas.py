@@ -1,0 +1,86 @@
+import re
+
+from pydantic import EmailStr, Field, field_validator
+
+from app.core.config import settings
+from app.core.schemas import Schema
+from app.modules.users.schemas import UserOut
+
+HANDLE_RE = re.compile(r"^[a-z0-9_]{3,20}$")
+
+
+def normalise_handle(value: str) -> str:
+    handle = value.strip().lstrip("@").lower()
+    if not HANDLE_RE.match(handle):
+        raise ValueError("Handles are 3-20 characters: letters, numbers and underscores.")
+    return handle
+
+
+class SignupIn(Schema):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=80)
+    handle: str
+    password: str
+    agreed_to_terms: bool
+
+    @field_validator("handle")
+    @classmethod
+    def _handle(cls, v: str) -> str:
+        return normalise_handle(v)
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        if len(v) < settings.password_min_length:
+            raise ValueError(f"Use at least {settings.password_min_length} characters.")
+        return v
+
+    @field_validator("agreed_to_terms")
+    @classmethod
+    def _terms(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You need to accept the terms to continue.")
+        return v
+
+
+class LoginIn(Schema):
+    email: EmailStr
+    password: str
+
+
+class RefreshIn(Schema):
+    refresh_token: str
+
+
+class ForgotPasswordIn(Schema):
+    email: EmailStr
+
+
+class ResetPasswordIn(Schema):
+    token: str
+    password: str
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        if len(v) < settings.password_min_length:
+            raise ValueError(f"Use at least {settings.password_min_length} characters.")
+        return v
+
+
+class OAuthIn(Schema):
+    identity_token: str
+    nonce: str | None = None
+
+
+class SessionOut(Schema):
+    access_token: str
+    refresh_token: str
+    expires_in: int
+    user: UserOut
+    is_new_user: bool | None = None
+
+
+class HandleAvailableOut(Schema):
+    available: bool
+    suggestions: list[str] = []
