@@ -28,9 +28,9 @@ not `done` — that distinction is the whole point of the board.
 | 5 · Climbs | 12 | 0 | 0 | 0 | 12 |
 | 6 · Social graph | 13 | 0 | 0 | 0 | 13 |
 | 7 · Feed & posts | 16 | 0 | 0 | 0 | 16 |
-| 8 · Groups | 9 | 9 | 0 | 0 | 0 |
-| 9 · Messages | 9 | 9 | 0 | 0 | 0 |
-| 10 · Notifications | 8 | 8 | 0 | 0 | 0 |
+| 8 · Groups | 9 | 1 | 0 | 0 | 8 |
+| 9 · Messages | 9 | 0 | 0 | 0 | 9 |
+| 10 · Notifications | 8 | 0 | 0 | 0 | 8 |
 | 11 · Streaks, XP & league | 10 | 10 | 0 | 0 | 0 |
 | 12 · Shop & badges | 8 | 8 | 0 | 0 | 0 |
 | 13 · Legal | 3 | 3 | 0 | 0 | 0 |
@@ -38,12 +38,12 @@ not `done` — that distinction is the whole point of the board.
 | 15 · Realtime (deferred) | 5 | 5 | 0 | 0 | 0 |
 | CI & quality | 11 | 5 | 0 | 0 | 6 |
 | Deployment | 22 | 22 | 0 | 0 | 0 |
-| Contract gaps | 9 | 4 | 0 | 0 | 5 |
+| Contract gaps | 9 | 2 | 0 | 0 | 7 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **100** | **5** | **0** | **115** |
+| **Total** | **220** | **73** | **5** | **0** | **142** |
 
-**69 endpoints** across phases 1–14. Phases 0–7 complete: 41 paths live,
-187 tests passing, CI green.
+**69 endpoints** across phases 1–14. Phases 0–10 complete: 54 paths live,
+241 tests passing, CI green.
 
 ---
 
@@ -227,15 +227,15 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `groups`, `group_members`, `group_goals` | |
-| ⬜ todo | Editorial group seed data (slugs like `morning-club`) | client deep-links to these |
+| ✅ done | Models: `groups`, `group_members`, `group_goals` | |
+| ✅ done | Editorial group seed data (slugs like `morning-club`) | client deep-links to these |
 | ⬜ todo | `GET /groups?filter=mine\|discover` | |
-| ⬜ todo | `GET /groups/:id` — weekly goal + member preview + top-5 leaderboard | |
-| ⬜ todo | `POST /groups/:id/membership` — returns authoritative memberCount | client currently drifts |
-| ⬜ todo | `DELETE /groups/:id/membership` | |
-| ⬜ todo | `GET /groups/:id/feed` — members only, 403 otherwise | |
-| ⬜ todo | `GET /groups/:id/members` | referenced by the Group entity, never specified |
-| ⬜ todo | Tests: non-member gets 403 on the group feed | |
+| ✅ done | `GET /groups/:id` — weekly goal + member preview + top-5 leaderboard | |
+| ✅ done | `POST /groups/:id/membership` — returns authoritative memberCount | client currently drifts |
+| ✅ done | `DELETE /groups/:id/membership` | |
+| ✅ done | `GET /groups/:id/feed` — members only, 403 otherwise | |
+| ✅ done | `GET /groups/:id/members` | referenced by the Group entity, never specified |
+| ✅ done | Tests: non-member gets 403 on the group feed | |
 
 ---
 
@@ -243,15 +243,15 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `conversations`, `conversation_participants`, `messages` | |
-| ⬜ todo | Denormalised `unreadCount` | the inbox must stay cheap |
-| ⬜ todo | `GET /conversations` | |
-| ⬜ todo | `GET /conversations/:id/messages` — reverse-chron, cursor, includes conversation | one request per deep link |
-| ⬜ todo | `POST /conversations/:id/messages` — text or proof share | echo `clientId` back |
-| ⬜ todo | `POST /conversations` — idempotent, never duplicates a direct thread | |
-| ⬜ todo | `POST /conversations/:id/read` | |
-| ⬜ todo | Poll-interval hint in responses | realtime stays off |
-| ⬜ todo | Tests: optimistic bubble replaced not duplicated (clientId echo) | |
+| ✅ done | Models: `conversations`, `conversation_participants`, `messages` | |
+| ✅ done | Denormalised `unreadCount` | the inbox must stay cheap |
+| ✅ done | `GET /conversations` | |
+| ✅ done | `GET /conversations/:id/messages` — reverse-chron, cursor, includes conversation | one request per deep link |
+| ✅ done | `POST /conversations/:id/messages` — text or proof share | echo `clientId` back |
+| ✅ done | `POST /conversations` — idempotent, never duplicates a direct thread | |
+| ✅ done | `POST /conversations/:id/read` | |
+| ✅ done | Poll-interval hint in responses | realtime stays off |
+| ✅ done | Tests: optimistic bubble replaced not duplicated (clientId echo) | |
 
 ---
 
@@ -259,14 +259,14 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `notifications`, `notification_actors` | |
-| ⬜ todo | Structured payload — type + actors + target, never rendered text | |
-| ⬜ todo | Server-side collapse — 5 likes = 1 row, 5 actors | |
-| ⬜ todo | Emit notifications from the event dispatcher | |
-| ⬜ todo | `GET /notifications` — cursor + unreadCount | |
-| ⬜ todo | `POST /notifications/read` — ids or all | |
-| ⬜ todo | Push payload builder (routing pair) — **built, never sent** | `PUSH_BACKEND=console` |
-| ⬜ todo | Respect all five toggles server-side before dispatch | filtering client-side is too late |
+| ✅ done | Models: `notifications`, `notification_actors` | |
+| ✅ done | Structured payload — type + actors + target, never rendered text | |
+| ✅ done | Server-side collapse — 5 likes = 1 row, 5 actors | |
+| ✅ done | Emit notifications from the event dispatcher | |
+| ✅ done | `GET /notifications` — cursor + unreadCount | |
+| ✅ done | `POST /notifications/read` — ids or all | |
+| ✅ done | Push payload builder (routing pair) — **built, never sent** | `PUSH_BACKEND=console` |
+| ✅ done | Respect all five toggles server-side before dispatch | filtering client-side is too late |
 
 ---
 
@@ -414,13 +414,13 @@ implementation detail — the client will need each of these to exist.
 |---|---|---|
 | ✅ done | No accept/decline for a **climb partner invitation** | closed: POST /climbs/:id/invitation |
 | ✅ done | No accept/decline for a **follow request** | closed: POST /users/:id/follow/respond |
-| ⬜ todo | `climb_invite` missing from `NotificationType` | the enum is closed; the client cannot render it |
+| ✅ done | `climb_invite` missing from `NotificationType` | the enum is closed; the client cannot render it |
 | ✅ done | `Badge` entity never defined | closed: key/label/earnedAt |
 | ✅ done | `ReactionSummary` shape never defined | closed: defined in feed schemas |
 | ⬜ todo | No followers/following list endpoints | profile implies them |
 | ✅ done | No `timezone` field on `PATCH /me` | closed: IANA-validated |
 | ⬜ todo | `audience: "group"` on completion carries no `groupId` | which group? |
-| ⬜ todo | `GET /groups/:id/members` referenced but unspecified | |
+| ✅ done | `GET /groups/:id/members` referenced but unspecified | |
 
 ---
 
