@@ -42,7 +42,7 @@ not `done` — that distinction is the whole point of the board.
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
 | **Total** | **220** | **102** | **5** | **0** | **113** |
 
-**69 endpoints** across phases 1–14. Phases 0–7 complete: 52 endpoints live,
+**69 endpoints** across phases 1–14. Phases 0–7 complete: 41 paths live,
 187 tests passing, CI green.
 
 ---
