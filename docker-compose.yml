@@ -59,6 +59,7 @@ services:
       GCS_API_ENDPOINT: http://gcs:4443
       MEDIA_CDN_BASE_URL: http://localhost:4443/achivy-media
       WATCHFILES_FORCE_POLLING: "true"
+      WS_ENABLED: "${WS_ENABLED:-false}"
     env_file: [.env.dev]
 
 volumes:

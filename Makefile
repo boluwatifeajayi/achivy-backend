@@ -54,7 +54,12 @@ seed: ## Seed editorial groups, shop items and legal docs (idempotent)
 psql: ## Open a psql shell
 	$(COMPOSE) exec postgres psql -U achivy -d achivy
 
+ws-check: ## Manual realtime check (starts the api with WS_ENABLED=true)
+	WS_ENABLED=true $(COMPOSE) up -d --force-recreate api
+	@sleep 6
+	$(COMPOSE) run --rm api python scripts/ws_check.py
+
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check ws-check psql smoke

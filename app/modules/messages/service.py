@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import utcnow
 from app.core.errors import Forbidden, NotFound, ValidationFailed
+from app.core.events import bus
 from app.core.pagination import decode_cursor, encode_cursor
 from app.modules.messages.models import Conversation, ConversationParticipant, Message
 from app.modules.social.service import is_blocked_either_way
@@ -194,6 +195,14 @@ async def send(
         row.unread_count += 1
 
     await session.flush()
+
+    await bus.emit(
+        "message.sent",
+        session=session,
+        conversation_id=conversation_id,
+        message_id=message.id,
+        sender_id=viewer.id,
+    )
     return message
 
 

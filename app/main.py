@@ -72,6 +72,8 @@ from app.modules.messages.router import router as messages_router  # noqa: E402
 from app.modules.notifications import subscribers as notification_subscribers  # noqa: E402
 from app.modules.notifications.router import router as notifications_router  # noqa: E402
 from app.modules.progress.router import router as progress_router  # noqa: E402
+from app.modules.realtime import subscribers as realtime_subscribers  # noqa: E402
+from app.modules.realtime.router import router as realtime_router  # noqa: E402
 from app.modules.shop.router import router as shop_router  # noqa: E402
 from app.modules.social.router import router as social_router  # noqa: E402
 from app.modules.tasks.router import router as tasks_router  # noqa: E402
@@ -95,6 +97,8 @@ app.include_router(progress_router, prefix=API_PREFIX)
 app.include_router(shop_router, prefix=API_PREFIX)
 app.include_router(legal_router, prefix=API_PREFIX)
 app.include_router(jobs_router, prefix=API_PREFIX)
+app.include_router(realtime_router, prefix=API_PREFIX)
 
 # Importing the module registers its handlers on the event bus.
 notification_subscribers.register()
+realtime_subscribers.register()

@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     # -- realtime ---------------------------------------------------------
     realtime_mode: Literal["poll", "ws"] = "poll"
     ws_enabled: bool = False
+    # Forces a reconnect so an idle socket cannot pin a Cloud Run instance
+    # overnight. The client reconnects invisibly.
+    ws_max_session_seconds: int = 900
 
     # -- misc -------------------------------------------------------------
     default_timezone: str = "UTC"
