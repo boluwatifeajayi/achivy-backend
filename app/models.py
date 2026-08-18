@@ -20,6 +20,7 @@ from app.modules.climbs.models import (
 from app.modules.feed.models import Comment, Post, PostLike, PostReaction, PostReport
 from app.modules.groups.models import Group, GroupGoal, GroupMember
 from app.modules.media.models import MediaObject
+from app.modules.messages.models import Conversation, ConversationParticipant, Message
 from app.modules.progress.models import StreakDay
 from app.modules.shop.models import UserBadge
 from app.modules.social.models import Block, Follow, FollowRequest, Nudge
@@ -42,7 +43,10 @@ __all__ = [
     "HandleChange",
     "Nudge",
     "IdempotencyKey",
+    "Conversation",
+    "ConversationParticipant",
     "MediaObject",
+    "Message",
     "OAuthIdentity",
     "PasswordResetToken",
     "Comment",

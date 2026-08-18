@@ -1,0 +1,264 @@
+"""Conversations and messages."""
+
+import logging
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import utcnow
+from app.core.errors import Forbidden, NotFound, ValidationFailed
+from app.core.pagination import decode_cursor, encode_cursor
+from app.modules.messages.models import Conversation, ConversationParticipant, Message
+from app.modules.social.service import is_blocked_either_way
+from app.modules.users.models import User
+
+log = logging.getLogger(__name__)
+
+PREVIEW_LENGTH = 120
+
+
+def pair_key(a: str, b: str) -> str:
+    """Sorted so either direction produces the same key, which is what makes
+    opening a thread idempotent."""
+    return ":".join(sorted((a, b)))
+
+
+async def participant_row(
+    session: AsyncSession, conversation_id: str, user_id: str
+) -> ConversationParticipant | None:
+    result = await session.execute(
+        select(ConversationParticipant).where(
+            ConversationParticipant.conversation_id == conversation_id,
+            ConversationParticipant.user_id == user_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def assert_participant(
+    session: AsyncSession, conversation_id: str, user: User
+) -> tuple[Conversation, ConversationParticipant]:
+    conversation = await session.get(Conversation, conversation_id)
+    if conversation is None:
+        raise NotFound("That conversation no longer exists.")
+    row = await participant_row(session, conversation_id, user.id)
+    if row is None:
+        raise Forbidden("You are not in that conversation.")
+    return conversation, row
+
+
+async def open_direct(session: AsyncSession, viewer: User, other_id: str) -> Conversation:
+    """Opens or returns the existing thread. Never creates a duplicate."""
+    if other_id == viewer.id:
+        raise ValidationFailed("You cannot message yourself.")
+
+    other = await session.get(User, other_id)
+    if other is None or not other.is_active:
+        raise NotFound("That person no longer exists.")
+    if await is_blocked_either_way(session, viewer.id, other_id):
+        raise NotFound("That person no longer exists.")
+
+    key = pair_key(viewer.id, other_id)
+    existing = await session.execute(select(Conversation).where(Conversation.pair_key == key))
+    conversation = existing.scalar_one_or_none()
+    if conversation is not None:
+        return conversation
+
+    conversation = Conversation(kind="direct", pair_key=key)
+    session.add(conversation)
+    try:
+        await session.flush()
+    except IntegrityError:
+        # Two taps at once: the unique key settles it, so re-read the winner.
+        await session.rollback()
+        existing = await session.execute(select(Conversation).where(Conversation.pair_key == key))
+        return existing.scalar_one()
+
+    for user_id in (viewer.id, other_id):
+        session.add(ConversationParticipant(conversation_id=conversation.id, user_id=user_id))
+    await session.flush()
+    return conversation
+
+
+async def participants_of(session: AsyncSession, conversation_id: str) -> list[User]:
+    result = await session.execute(
+        select(User)
+        .join(ConversationParticipant, ConversationParticipant.user_id == User.id)
+        .where(ConversationParticipant.conversation_id == conversation_id)
+    )
+    return list(result.scalars())
+
+
+async def title_for(session: AsyncSession, conversation: Conversation, viewer: User) -> str:
+    if conversation.title:
+        return conversation.title
+    others = [u for u in await participants_of(session, conversation.id) if u.id != viewer.id]
+    return others[0].name if others else "Conversation"
+
+
+async def inbox(session: AsyncSession, viewer: User) -> list[tuple[Conversation, int]]:
+    """Most recent first. Reads the denormalised counter, never counts rows."""
+    hidden_pairs = []
+    rows = (
+        await session.execute(
+            select(Conversation, ConversationParticipant.unread_count)
+            .join(
+                ConversationParticipant,
+                ConversationParticipant.conversation_id == Conversation.id,
+            )
+            .where(ConversationParticipant.user_id == viewer.id)
+            .order_by(
+                Conversation.last_message_at.desc().nulls_last(),
+                Conversation.created_at.desc(),
+            )
+        )
+    ).all()
+
+    result = []
+    for conversation, unread in rows:
+        if conversation.kind == "direct" and conversation.pair_key:
+            a, b = conversation.pair_key.split(":")
+            other = b if a == viewer.id else a
+            if await is_blocked_either_way(session, viewer.id, other):
+                hidden_pairs.append(conversation.id)
+                continue
+        result.append((conversation, unread))
+    return result
+
+
+async def send(
+    session: AsyncSession,
+    viewer: User,
+    conversation_id: str,
+    *,
+    type_: str,
+    text: str | None,
+    post_id: str | None,
+    client_id: str | None,
+) -> Message:
+    conversation, _ = await assert_participant(session, conversation_id, viewer)
+
+    if conversation.kind == "direct" and conversation.pair_key:
+        a, b = conversation.pair_key.split(":")
+        other = b if a == viewer.id else a
+        if await is_blocked_either_way(session, viewer.id, other):
+            raise NotFound("That conversation no longer exists.")
+
+    if client_id:
+        # A retry after a dropped response must not post twice.
+        existing = await session.execute(
+            select(Message).where(
+                Message.conversation_id == conversation_id,
+                Message.sender_id == viewer.id,
+                Message.client_id == client_id,
+            )
+        )
+        already = existing.scalar_one_or_none()
+        if already is not None:
+            return already
+
+    if type_ == "proof":
+        from app.modules.feed.models import Post
+
+        post = await session.get(Post, post_id)
+        if post is None or post.deleted_at is not None:
+            raise ValidationFailed("That post no longer exists.", field="postId")
+
+    now = utcnow()
+    message = Message(
+        conversation_id=conversation_id,
+        sender_id=viewer.id,
+        sent_at=now,
+        type=type_,
+        text=text.strip() if text else None,
+        post_id=post_id,
+        client_id=client_id,
+    )
+    session.add(message)
+
+    preview = (text or "").strip()[:PREVIEW_LENGTH] if type_ == "text" else "Shared a completion"
+    conversation.last_message_preview = preview
+    conversation.last_message_sender_id = viewer.id
+    conversation.last_message_at = now
+
+    others = (
+        await session.execute(
+            select(ConversationParticipant).where(
+                ConversationParticipant.conversation_id == conversation_id,
+                ConversationParticipant.user_id != viewer.id,
+            )
+        )
+    ).scalars()
+    for row in others:
+        row.unread_count += 1
+
+    await session.flush()
+    return message
+
+
+async def history(
+    session: AsyncSession, viewer: User, conversation_id: str, cursor: str | None, limit: int
+) -> dict:
+    """Reverse-chronological and keyset-paginated; the client reverses for
+    display. Returns the conversation too, so a deep link is one request."""
+    conversation, _ = await assert_participant(session, conversation_id, viewer)
+
+    conditions = [Message.conversation_id == conversation_id]
+    after = decode_cursor(cursor)
+    if after is not None:
+        sent_at, message_id = after
+        conditions.append(
+            or_(
+                Message.sent_at < sent_at,
+                and_(Message.sent_at == sent_at, Message.id < message_id),
+            )
+        )
+
+    rows = list(
+        (
+            await session.execute(
+                select(Message)
+                .where(*conditions)
+                .order_by(Message.sent_at.desc(), Message.id.desc())
+                .limit(limit + 1)
+            )
+        ).scalars()
+    )
+
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+
+    proofs = {}
+    post_ids = [m.post_id for m in rows if m.post_id]
+    if post_ids:
+        from app.modules.feed.models import Post
+        from app.modules.tasks.models import Task
+
+        posts = (await session.execute(select(Post).where(Post.id.in_(post_ids)))).scalars()
+        for post in posts:
+            task = await session.get(Task, post.task_id) if post.task_id else None
+            proofs[post.id] = {
+                "post_id": post.id,
+                "title": task.title if task else (post.caption or "A completion"),
+                "completed_at": task.completed_at if task else post.created_at,
+                "xp": post.xp,
+            }
+
+    return {
+        "conversation": conversation,
+        "messages": rows,
+        "proofs": proofs,
+        "next_cursor": (
+            encode_cursor(rows[-1].sent_at, rows[-1].id) if has_more and rows else None
+        ),
+    }
+
+
+async def mark_read(
+    session: AsyncSession, viewer: User, conversation_id: str, up_to_message_id: str | None
+) -> None:
+    _, row = await assert_participant(session, conversation_id, viewer)
+    row.unread_count = 0
+    row.last_read_at = utcnow()
+    await session.flush()

@@ -129,7 +129,9 @@ async def test_member_preview_and_full_list(client, registered, theo, seeded_gro
         await client.post("/v1/groups/morning-club/membership", headers=auth)
 
     group = (await client.get("/v1/groups/morning-club", headers=registered["auth"])).json()
-    members = (await client.get("/v1/groups/morning-club/members", headers=registered["auth"])).json()
+    members = (
+        await client.get("/v1/groups/morning-club/members", headers=registered["auth"])
+    ).json()
 
     assert len(group["members"]) == 2
     assert {m["handle"] for m in members} == {"mayao", "theo"}
@@ -148,7 +150,9 @@ async def test_group_feed_is_members_only(client, registered, theo, seeded_group
     assert len(allowed.json()["data"]) == 1
 
 
-async def test_group_feed_shows_members_without_following_them(client, registered, theo, seeded_groups):
+async def test_group_feed_shows_members_without_following_them(
+    client, registered, theo, seeded_groups
+):
     """Group membership is its own relationship: no follow required."""
     for auth in (registered["auth"], theo["auth"]):
         await client.post("/v1/groups/morning-club/membership", headers=auth)
@@ -172,7 +176,9 @@ async def test_groups_scope_now_returns_group_posts(client, registered, theo, se
     assert [i["post"]["author"]["handle"] for i in page["data"]] == ["theo"]
 
 
-async def test_a_blocked_member_stays_hidden_in_the_group_feed(client, registered, theo, seeded_groups):
+async def test_a_blocked_member_stays_hidden_in_the_group_feed(
+    client, registered, theo, seeded_groups
+):
     for auth in (registered["auth"], theo["auth"]):
         await client.post("/v1/groups/morning-club/membership", headers=auth)
     await complete_a_task(client, theo["auth"], title="Theo run")
