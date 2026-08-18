@@ -1,6 +1,6 @@
 import re
 
-from pydantic import EmailStr, Field, field_validator
+from pydantic import EmailStr, Field, field_validator, model_serializer
 
 from app.core.config import settings
 from app.core.schemas import Schema
@@ -78,7 +78,17 @@ class SessionOut(Schema):
     refresh_token: str
     expires_in: int
     user: UserOut
+    # OAuth only: the client routes a brand-new account into Find friends
+    # instead of the feed. Absent everywhere else rather than null.
     is_new_user: bool | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_absent_is_new_user(self, handler):
+        data = handler(self)
+        for key in ("isNewUser", "is_new_user"):
+            if key in data and data[key] is None:
+                data.pop(key)
+        return data
 
 
 class HandleAvailableOut(Schema):

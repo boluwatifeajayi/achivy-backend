@@ -22,6 +22,7 @@ os.environ["PUSH_BACKEND"] = "console"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["LOG_LEVEL"] = "WARNING"
 
+import app.models  # noqa: E402,F401  — registers every table on Base.metadata
 from app.core.config import settings  # noqa: E402
 from app.core.database import Base, get_session  # noqa: E402
 
@@ -56,26 +57,92 @@ async def engine():
 
 
 @pytest.fixture
-async def session(engine):
-    """A session on a connection whose outer transaction is rolled back."""
-    connection = await engine.connect()
-    transaction = await connection.begin()
-    factory = async_sessionmaker(bind=connection, expire_on_commit=False)
-    async with factory() as db:
-        yield db
+async def connection(engine):
+    """One connection per test, inside a transaction that is rolled back."""
+    conn = await engine.connect()
+    transaction = await conn.begin()
+    yield conn
     await transaction.rollback()
-    await connection.close()
+    await conn.close()
 
 
 @pytest.fixture
-async def client(session):
+async def session(connection):
+    """For tests that read or write the database directly."""
+    factory = async_sessionmaker(bind=connection, expire_on_commit=False)
+    async with factory() as db:
+        yield db
+
+
+@pytest.fixture
+async def client(connection):
+    """An HTTP client whose request sessions behave exactly like production.
+
+    Each request gets its own session on a SAVEPOINT: commit on success,
+    rollback on exception. Mirroring that matters — a plain "yield the same
+    session and never roll back" override hides any bug where a service writes
+    something and then raises, because in production that write is discarded.
+    """
     from app.main import app
 
+    factory = async_sessionmaker(
+        bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
+
     async def _override():
-        yield session
+        async with factory() as db:
+            try:
+                yield db
+                await db.commit()
+            except Exception:
+                await db.rollback()
+                raise
 
     app.dependency_overrides[get_session] = _override
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def outbox():
+    """The console mailer accumulates across tests; clear it each time."""
+    from app.adapters.email import get_mailer
+
+    mailer = get_mailer()
+    mailer.outbox.clear()
+    yield mailer.outbox
+    mailer.outbox.clear()
+
+
+@pytest.fixture
+def signup_payload():
+    def _make(**overrides):
+        payload = {
+            "email": "maya@hey.com",
+            "name": "Maya Okonjo",
+            "handle": "mayao",
+            "password": "swim-40-laps",
+            "agreedToTerms": True,
+        }
+        payload.update(overrides)
+        return payload
+
+    return _make
+
+
+@pytest.fixture
+async def registered(client, signup_payload):
+    """A signed-up user plus their live session."""
+    response = await client.post("/v1/auth/signup", json=signup_payload())
+    assert response.status_code == 201, response.text
+    body = response.json()
+    return {
+        "user": body["user"],
+        "access": body["accessToken"],
+        "refresh": body["refreshToken"],
+        "email": signup_payload()["email"],
+        "password": signup_payload()["password"],
+        "auth": {"Authorization": f"Bearer {body['accessToken']}"},
+    }

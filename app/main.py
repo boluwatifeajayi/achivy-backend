@@ -56,9 +56,15 @@ if settings.cors_origins:
 register_error_handlers(app)
 
 # -- routers ---------------------------------------------------------------
-# Phase 0: health only. Each phase adds its module here.
+# The contract's base URL is https://api.achivy.app/v1, so every module mounts
+# under /v1. /health stays at the root: it is infrastructure for Cloud Run's
+# uptime check, not part of the API the client talks to.
+from app.modules.auth.router import account_router  # noqa: E402
+from app.modules.auth.router import router as auth_router  # noqa: E402
 from app.modules.health.router import router as health_router  # noqa: E402
 
-app.include_router(health_router)
-
 API_PREFIX = "/v1"
+
+app.include_router(health_router)
+app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(account_router, prefix=API_PREFIX)

@@ -14,9 +14,11 @@ from app.modules.auth.schemas import (
     SignupIn,
     normalise_handle,
 )
-from app.modules.users.schemas import UserOut
+from app.modules.users.schemas import AccountDeletedOut, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+# /account sits outside /auth in the contract, so it gets its own router.
+account_router = APIRouter(tags=["account"])
 
 
 @router.post("/signup", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
@@ -56,7 +58,7 @@ async def handle_available(
     taken = await get_user_by_handle(session, normalised) is not None
     return HandleAvailableOut(
         available=not taken,
-        suggestions=service.handle_suggestions(normalised) if taken else [],
+        suggestions=await service.handle_suggestions(session, normalised) if taken else [],
     )
 
 
@@ -130,3 +132,14 @@ async def forgot_password(
 async def reset_password(payload: ResetPasswordIn, session: DbSession) -> Response:
     await service.finish_password_reset(session, payload.token, payload.password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@account_router.delete(
+    "/account",
+    response_model=AccountDeletedOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def delete_account(user: CurrentUser, session: DbSession) -> AccountDeletedOut:
+    """Soft-delete now, hard-delete after a 30-day grace window."""
+    purge_at = await service.soft_delete_account(session, user)
+    return AccountDeletedOut(purge_at=purge_at.isoformat())

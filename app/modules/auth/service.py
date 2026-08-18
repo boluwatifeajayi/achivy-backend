@@ -1,9 +1,10 @@
 """Auth: signup, sessions, refresh rotation, password reset."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.email import Email, get_mailer
@@ -24,6 +25,8 @@ from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.users.models import User, UserSettings
 
 log = logging.getLogger(__name__)
+
+ACCOUNT_GRACE_DAYS = 30
 
 
 async def create_user(
@@ -46,7 +49,21 @@ async def create_user(
     )
     user.settings = UserSettings()
     session.add(user)
-    await session.flush()
+
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # The checks above lose to a race: two signups can pass them in the
+        # same instant and only the unique index settles it. The contract
+        # names this case explicitly for handles.
+        await session.rollback()
+        constraint = str(getattr(exc.orig, "constraint_name", "") or exc)
+        if "handle" in constraint:
+            raise HandleTaken() from exc
+        if "email" in constraint:
+            raise EmailTaken() from exc
+        raise
+
     return user
 
 
@@ -92,7 +109,13 @@ async def rotate_refresh_token(session: AsyncSession, raw_token: str) -> tuple[U
 
     if token.used_at is not None:
         # A spent token came back: treat it as theft and kill the family.
+        #
+        # The commit is load-bearing. Raising unwinds the request, and the
+        # session dependency rolls back on exception — so without committing
+        # first, the revocation is discarded and the stolen token keeps
+        # working. Persist the revocation, then reject.
         await _revoke_family(session, token.family_id)
+        await session.commit()
         log.warning("refresh token reuse detected for family %s", token.family_id)
         raise TokenInvalid("Please sign in again.")
 
@@ -185,6 +208,26 @@ async def finish_password_reset(session: AsyncSession, raw_token: str, password:
     await revoke_all_sessions(session, user.id)
 
 
-def handle_suggestions(handle: str) -> list[str]:
+async def handle_suggestions(session: AsyncSession, handle: str) -> list[str]:
+    """Only suggest handles that are actually free — offering a taken one just
+    moves the error one tap later."""
     base = handle[:16]
-    return [f"{base}1", f"{base}_", f"{base}22"]
+    candidates = [f"{base}1", f"{base}_", f"{base}22", f"the{base}"[:20], f"{base}x"]
+
+    result = await session.execute(select(User.handle).where(User.handle.in_(candidates)))
+    taken = set(result.scalars())
+    return [c for c in candidates if c not in taken][:3]
+
+
+async def soft_delete_account(session: AsyncSession, user: User) -> datetime:
+    """The Danger Zone row in Settings.
+
+    Disappears everywhere immediately, is recoverable by support during the
+    grace window, and is hard-deleted by the daily purge job afterwards.
+    """
+    now = utcnow()
+    purge_at = now + timedelta(days=ACCOUNT_GRACE_DAYS)
+    user.deleted_at = now
+    user.purge_at = purge_at
+    await revoke_all_sessions(session, user.id)
+    return purge_at

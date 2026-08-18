@@ -9,18 +9,9 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import app.models  # noqa: F401  — registers every table on Base.metadata
 from app.core.config import settings
 from app.core.database import Base
-
-# Import every module's models so autogenerate sees the full schema.
-from app.core.idempotency import IdempotencyKey  # noqa: F401
-from app.modules.auth.models import (  # noqa: F401
-    OAuthIdentity,
-    PasswordResetToken,
-    RefreshToken,
-)
-from app.modules.media.models import MediaObject  # noqa: F401
-from app.modules.users.models import PushToken, User, UserSettings  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url_sync)
