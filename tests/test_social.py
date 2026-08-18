@@ -26,7 +26,9 @@ async def rosa(client, signup_payload):
 
 
 async def test_follow_and_unfollow(client, registered, theo):
-    followed = await client.post(f"/v1/users/{theo['user']['id']}/follow", headers=registered["auth"])
+    followed = await client.post(
+        f"/v1/users/{theo['user']['id']}/follow", headers=registered["auth"]
+    )
     assert followed.json() == {"following": True, "status": "following", "followerCount": 1}
 
     unfollowed = await client.delete(

@@ -17,7 +17,7 @@ from app.modules.climbs.models import (
     ClimbSession,
     ClimbWatcher,
 )
-from app.modules.feed.models import Post
+from app.modules.feed.models import Comment, Post, PostLike, PostReaction, PostReport
 from app.modules.media.models import MediaObject
 from app.modules.progress.models import StreakDay
 from app.modules.shop.models import UserBadge
@@ -41,7 +41,11 @@ __all__ = [
     "MediaObject",
     "OAuthIdentity",
     "PasswordResetToken",
+    "Comment",
     "Post",
+    "PostLike",
+    "PostReaction",
+    "PostReport",
     "PushToken",
     "StreakDay",
     "UserBadge",
