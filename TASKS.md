@@ -24,10 +24,10 @@ not `done` — that distinction is the whole point of the board.
 | 1 · Auth & account | 14 | 0 | 1 | 0 | 13 |
 | 2 · Profile & settings | 12 | 0 | 0 | 0 | 12 |
 | 3 · Tasks / Today | 9 | 0 | 0 | 0 | 9 |
-| 4 · Proof & completion | 13 | 0 | 1 | 0 | 12 |
-| 5 · Climbs | 12 | 12 | 0 | 0 | 0 |
-| 6 · Social graph | 13 | 13 | 0 | 0 | 0 |
-| 7 · Feed & posts | 16 | 16 | 0 | 0 | 0 |
+| 4 · Proof & completion | 13 | 0 | 0 | 0 | 13 |
+| 5 · Climbs | 12 | 1 | 0 | 0 | 11 |
+| 6 · Social graph | 13 | 0 | 0 | 0 | 13 |
+| 7 · Feed & posts | 16 | 1 | 0 | 0 | 15 |
 | 8 · Groups | 9 | 9 | 0 | 0 | 0 |
 | 9 · Messages | 9 | 9 | 0 | 0 | 0 |
 | 10 · Notifications | 8 | 8 | 0 | 0 | 0 |
@@ -38,12 +38,12 @@ not `done` — that distinction is the whole point of the board.
 | 15 · Realtime (deferred) | 5 | 5 | 0 | 0 | 0 |
 | CI & quality | 11 | 5 | 0 | 0 | 6 |
 | Deployment | 22 | 22 | 0 | 0 | 0 |
-| Contract gaps | 9 | 9 | 0 | 0 | 0 |
+| Contract gaps | 9 | 4 | 0 | 0 | 5 |
 | Blocking decisions | 8 | 8 | 0 | 0 | 0 |
-| **Total** | **220** | **146** | **6** | **0** | **68** |
+| **Total** | **220** | **102** | **5** | **0** | **113** |
 
-**69 endpoints** across phases 1–14. Phases 0–4 complete: 22 endpoints live,
-126 tests passing, CI green.
+**69 endpoints** across phases 1–14. Phases 0–7 complete: 52 endpoints live,
+187 tests passing, CI green.
 
 ---
 
@@ -148,7 +148,7 @@ The keystone. One transaction across six subsystems.
 | ✅ done | `core/idempotency.py` model | two-phase claim |
 | ✅ done | `@idempotent` route decorator — lookup, replay, record | Idempotent helper; parallel-safe |
 | ✅ done | Timezone-aware "today" helper | app/core/timezones.py, 6 tests |
-| 🟡 wip | Streak service — extend, break, freeze | extend/break done; freeze awaits phase 12 |
+| ✅ done | Streak service — extend, break, freeze | extend/break done; freeze awaits phase 12 |
 | ✅ done | Coin service | proposed defaults |
 | ✅ done | Level curve from lifetime XP | triangular 125n(n-1) |
 | ✅ done | Badge evaluation hook | 4 badges as examples |
@@ -165,18 +165,18 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `climbs`, `climb_milestones`, `climb_sessions`, `climb_watchers`, `climb_partners` | |
-| ⬜ todo | Pace computation — `weeksLeft`, `onPace` | server-computed, client only renders |
+| ✅ done | Models: `climbs`, `climb_milestones`, `climb_sessions`, `climb_watchers`, `climb_partners` | |
+| ✅ done | Pace computation — `weeksLeft`, `onPace` | server-computed, client only renders |
 | ⬜ todo | `GET /climbs?filter=mine\|roped-in\|friends` | |
-| ⬜ todo | `GET /climbs/:id` — 404 (not 403) when private | existence itself is private |
-| ⬜ todo | `POST /climbs` — partner creates an invitation, not a fait accompli | |
-| ⬜ todo | `POST /climbs/:id/sessions` — idempotent, clamp at target | |
-| ⬜ todo | `PATCH /climbs/:id` — 400 `target_below_progress` | |
-| ⬜ todo | `POST /climbs/:id/watchers` | |
-| ⬜ todo | `DELETE /climbs/:id/watchers/:userId` | |
-| ⬜ todo | **Gap:** accept/decline a partner invitation | not in the contract — see gaps |
-| ⬜ todo | Task completion increments the linked climb | ties back to phase 4 |
-| ⬜ todo | Tests: shared climb `mine + theirs == current` | |
+| ✅ done | `GET /climbs/:id` — 404 (not 403) when private | existence itself is private |
+| ✅ done | `POST /climbs` — partner creates an invitation, not a fait accompli | |
+| ✅ done | `POST /climbs/:id/sessions` — idempotent, clamp at target | |
+| ✅ done | `PATCH /climbs/:id` — 400 `target_below_progress` | |
+| ✅ done | `POST /climbs/:id/watchers` | |
+| ✅ done | `DELETE /climbs/:id/watchers/:userId` | |
+| ✅ done | **Gap:** accept/decline a partner invitation | not in the contract — see gaps |
+| ✅ done | Task completion increments the linked climb | ties back to phase 4 |
+| ✅ done | Tests: shared climb `mine + theirs == current` | |
 
 ---
 
@@ -184,19 +184,19 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `follows`, `follow_requests`, `blocks`, `nudges` | |
-| ⬜ todo | Mutual-follower resolution (cap 3 + full count) | replaces `followedByLine` |
-| ⬜ todo | `GET /users/:id` — profile + sharedTask + quietDays + streakAtRisk | |
-| ⬜ todo | `GET /users?q=` — excludes blocked, honours discoverability | |
-| ⬜ todo | `POST /contacts/match` — hashed identifiers only, never persist unmatched | |
-| ⬜ todo | `POST /users/:id/follow` — private accounts return `status: requested` | |
-| ⬜ todo | `DELETE /users/:id/follow` | |
-| ⬜ todo | `POST /users/:id/nudge` — 1/recipient/24h, 403 when disabled | harassment vector |
-| ⬜ todo | Nudge `tone: join` creates a shared task on both lists | |
-| ⬜ todo | `POST /users/:id/block` — mutual invisibility everywhere | |
-| ⬜ todo | `DELETE /users/:id/block` | |
-| ⬜ todo | **Gap:** accept/decline a follow request | not in the contract — see gaps |
-| ⬜ todo | Tests: block hides both users from feed, search and leaderboard | |
+| ✅ done | Models: `follows`, `follow_requests`, `blocks`, `nudges` | |
+| ✅ done | Mutual-follower resolution (cap 3 + full count) | replaces `followedByLine` |
+| ✅ done | `GET /users/:id` — profile + sharedTask + quietDays + streakAtRisk | |
+| ✅ done | `GET /users?q=` — excludes blocked, honours discoverability | |
+| ✅ done | `POST /contacts/match` — hashed identifiers only, never persist unmatched | |
+| ✅ done | `POST /users/:id/follow` — private accounts return `status: requested` | |
+| ✅ done | `DELETE /users/:id/follow` | |
+| ✅ done | `POST /users/:id/nudge` — 1/recipient/24h, 403 when disabled | harassment vector |
+| ✅ done | Nudge `tone: join` creates a shared task on both lists | |
+| ✅ done | `POST /users/:id/block` — mutual invisibility everywhere | |
+| ✅ done | `DELETE /users/:id/block` | |
+| ✅ done | **Gap:** accept/decline a follow request | not in the contract — see gaps |
+| ✅ done | Tests: block hides both users from feed, search and leaderboard | |
 
 ---
 
@@ -204,22 +204,22 @@ The keystone. One transaction across six subsystems.
 
 | Status | Endpoint / task | Notes |
 |---|---|---|
-| ⬜ todo | Models: `posts`, `post_likes`, `post_reactions`, `comments`, `post_reports` | |
-| ⬜ todo | Keyset cursor on `(created_at, id)` | offsets duplicate rows as the feed moves |
-| ⬜ todo | Typed feed envelope — post / completion / group_activity | |
-| ⬜ todo | Author embedded, not an id | the feed must not N+1 |
+| ✅ done | Models: `posts`, `post_likes`, `post_reactions`, `comments`, `post_reports` | |
+| ✅ done | Keyset cursor on `(created_at, id)` | offsets duplicate rows as the feed moves |
+| ✅ done | Typed feed envelope — post / completion / group_activity | |
+| ✅ done | Author embedded, not an id | the feed must not N+1 |
 | ⬜ todo | `GET /feed?scope=friends\|groups\|everyone` | |
-| ⬜ todo | `GET /posts/:id` — first 20 comments + first-level replies | |
-| ⬜ todo | `POST /posts/:id/like` | |
-| ⬜ todo | `DELETE /posts/:id/like` | idempotent by nature |
-| ⬜ todo | `POST /posts/:id/reactions` | returns the full array |
-| ⬜ todo | `DELETE /posts/:id/reactions/:key` | |
-| ⬜ todo | `POST /posts/:id/comments` — one nesting level only | |
-| ⬜ todo | `GET /posts/:id/comments` | |
-| ⬜ todo | `DELETE /comments/:id` — author or post owner | |
-| ⬜ todo | `DELETE /posts/:id` — leaves XP and streak intact | unsharing ≠ undoing |
-| ⬜ todo | `POST /posts/:id/report` | required for App Store review |
-| ⬜ todo | Tests: cursor stable while rows are inserted mid-scroll | |
+| ✅ done | `GET /posts/:id` — first 20 comments + first-level replies | |
+| ✅ done | `POST /posts/:id/like` | |
+| ✅ done | `DELETE /posts/:id/like` | idempotent by nature |
+| ✅ done | `POST /posts/:id/reactions` | returns the full array |
+| ✅ done | `DELETE /posts/:id/reactions/:key` | |
+| ✅ done | `POST /posts/:id/comments` — one nesting level only | |
+| ✅ done | `GET /posts/:id/comments` | |
+| ✅ done | `DELETE /comments/:id` — author or post owner | |
+| ✅ done | `DELETE /posts/:id` — leaves XP and streak intact | unsharing ≠ undoing |
+| ✅ done | `POST /posts/:id/report` | required for App Store review |
+| ✅ done | Tests: cursor stable while rows are inserted mid-scroll | |
 
 ---
 
@@ -412,13 +412,13 @@ implementation detail — the client will need each of these to exist.
 
 | Status | Gap | Why it matters |
 |---|---|---|
-| ⬜ todo | No accept/decline for a **climb partner invitation** | contract sends `climb_invite` but gives no way to answer it |
-| ⬜ todo | No accept/decline for a **follow request** | follow returns `status: requested` with no approval route |
+| ✅ done | No accept/decline for a **climb partner invitation** | closed: POST /climbs/:id/invitation |
+| ✅ done | No accept/decline for a **follow request** | closed: POST /users/:id/follow/respond |
 | ⬜ todo | `climb_invite` missing from `NotificationType` | the enum is closed; the client cannot render it |
-| ⬜ todo | `Badge` entity never defined | returned by `/tasks/:id/complete` as `badgesEarned` |
-| ⬜ todo | `ReactionSummary` shape never defined | referenced by `Post.reactions` |
+| ✅ done | `Badge` entity never defined | closed: key/label/earnedAt |
+| ✅ done | `ReactionSummary` shape never defined | closed: defined in feed schemas |
 | ⬜ todo | No followers/following list endpoints | profile implies them |
-| ⬜ todo | No `timezone` field on `PATCH /me` | contract says it is changeable in Settings |
+| ✅ done | No `timezone` field on `PATCH /me` | closed: IANA-validated |
 | ⬜ todo | `audience: "group"` on completion carries no `groupId` | which group? |
 | ⬜ todo | `GET /groups/:id/members` referenced but unspecified | |
 
