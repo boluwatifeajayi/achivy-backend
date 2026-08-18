@@ -81,6 +81,18 @@ for v in $(gcloud secrets versions list "$SECRET" --filter="state:enabled" \
 done
 echo "  active versions: $(gcloud secrets versions list "$SECRET" --filter='state:enabled' --format='value(name)' | wc -l | tr -d ' ')"
 
+step "Bucket public read"
+# roles/storage.objectViewer includes storage.objects.list, so granting it to
+# allUsers lets anyone enumerate every object in the bucket. Content-addressed
+# paths are unguessable, but a listing hands them over. legacyObjectReader is
+# the role that grants get WITHOUT list, which is what serving media actually
+# needs.
+gcloud storage buckets remove-iam-policy-binding "gs://${BUCKET}" \
+  --member=allUsers --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 || true
+gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
+  --member=allUsers --role=roles/storage.legacyObjectReader --quiet >/dev/null
+echo "  allUsers can read objects, not list them"
+
 step "Bucket lifecycle"
 cat > /tmp/achivy-lifecycle.json <<'JSON'
 {"lifecycle":{"rule":[

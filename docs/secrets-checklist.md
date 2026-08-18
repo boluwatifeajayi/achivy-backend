@@ -10,6 +10,37 @@ made; [`../.env.example`](../.env.example) is the full variable reference.
 
 ---
 
+## Status — what is live
+
+| | Value |
+|---|---|
+| GCP project | `robotic-haven-382822` (display name "achivy") |
+| Organisation | `javeln2026-org` (`1072293330071`) — reachable from javeln2026@gmail.com and bolu4good@gmail.com |
+| Bucket | `achivy-media`, us-central1, public read **verified** by anonymous request |
+| Neon | connected; 44 tables migrated and seeded |
+| Resend | credentials work, but **restricted to bolu4good@gmail.com** — see below |
+| gcloud | 580.0.0 installed; **`gcloud auth login` still outstanding** |
+
+### The email restriction is a domain gate, not an approval queue
+
+Resend refuses every recipient except the account owner until a **domain is
+verified** and the `from` address uses that domain. Re-tested after the account
+was approved and the refusal is unchanged:
+
+> 550 You can only send testing emails to your own email address
+> (bolu4good@gmail.com).
+
+Until that is resolved, `EMAIL_SANDBOX_REDIRECT` routes all mail to
+bolu4good@gmail.com so nothing fails silently — but **password reset does not
+work for real users**. Three ways out:
+
+1. Buy a domain (~£10/yr), verify it in Resend, set `EMAIL_FROM` to use it. Best long term.
+2. Switch to a provider offering *single sender verification*, which verifies one
+   address rather than a whole domain, so a personal Gmail can send to anyone.
+3. Ship without password reset until a domain exists. Viable only pre-launch.
+
+---
+
 ## A · Generate yourself (2 minutes, no account needed)
 
 Run these now and keep the output somewhere safe. Do **not** commit them.
