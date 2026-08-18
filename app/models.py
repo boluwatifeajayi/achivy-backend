@@ -11,6 +11,7 @@ from app.core.database import Base
 from app.core.idempotency import IdempotencyKey
 from app.modules.auth.models import OAuthIdentity, PasswordResetToken, RefreshToken
 from app.modules.media.models import MediaObject
+from app.modules.tasks.models import Task, TaskCompletion
 from app.modules.users.models import HandleChange, PushToken, User, UserSettings
 
 __all__ = [
@@ -22,6 +23,8 @@ __all__ = [
     "PasswordResetToken",
     "PushToken",
     "RefreshToken",
+    "Task",
+    "TaskCompletion",
     "User",
     "UserSettings",
 ]
