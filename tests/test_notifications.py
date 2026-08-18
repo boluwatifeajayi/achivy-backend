@@ -107,8 +107,14 @@ async def test_you_are_not_notified_about_your_own_actions(client, registered):
         f"/v1/posts/{post['id']}/comments", json={"body": "nice"}, headers=registered["auth"]
     )
 
+    # Assert the absence of self-notifications rather than an exact list: the
+    # completion also earns time-of-day badges, so a fixed list passes or fails
+    # depending on the wall clock.
     page = await inbox(client, registered["auth"])
-    assert [n["type"] for n in page["data"]] == ["badge_earned"]
+    types = {n["type"] for n in page["data"]}
+    assert "post_reaction" not in types
+    assert "post_comment" not in types
+    assert types <= {"badge_earned"}
 
 
 async def test_a_comment_notifies_the_post_author(client, registered, theo):

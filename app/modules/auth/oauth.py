@@ -6,6 +6,8 @@ tested yet: it needs the client IDs that come with the mobile build.
 """
 
 import logging
+import re
+import secrets
 
 import httpx
 import jwt
@@ -15,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import AppError, TokenInvalid
-from app.core.security import new_id
 from app.modules.auth.models import OAuthIdentity
 from app.modules.users.models import User, UserSettings
 
@@ -74,6 +75,29 @@ def verify_identity_token(provider: str, identity_token: str) -> dict:
         raise TokenInvalid("That sign-in could not be verified.") from exc
 
 
+async def _unique_handle(session: AsyncSession, email: str, name: str) -> str:
+    """Build a handle nobody else has.
+
+    The first attempt derives something recognisable from the email or name;
+    after that it appends random digits. It must not be derived from the id:
+    a UUIDv7 opens with a millisecond timestamp, so two sign-ins in the same
+    millisecond would produce the same handle and the second would fail on the
+    unique index.
+    """
+    seed = (email.split("@")[0] if email else "") or name or "achiver"
+    base = re.sub(r"[^a-z0-9_]", "", seed.lower())[:14]
+    if len(base) < 3:
+        base = f"{base}achiver"[:14]
+
+    for attempt in range(10):
+        candidate = base if attempt == 0 else f"{base}{secrets.randbelow(10000):04d}"
+        taken = await session.execute(select(User.id).where(User.handle == candidate))
+        if taken.scalar_one_or_none() is None:
+            return candidate
+
+    return f"achiver{secrets.token_hex(6)}"
+
+
 async def sign_in(session: AsyncSession, provider: str, identity_token: str) -> tuple[User, bool]:
     if provider not in ("apple", "google"):
         raise TokenInvalid("Unknown sign-in provider.")
@@ -109,7 +133,7 @@ async def sign_in(session: AsyncSession, provider: str, identity_token: str) -> 
         user = User(
             email=email or f"{subject}@{provider}.local",
             name=name[:80],
-            handle=f"user_{new_id()[:8]}",
+            handle=await _unique_handle(session, email, name),
         )
         user.settings = UserSettings()
         session.add(user)

@@ -1,11 +1,18 @@
 # Achivy API
 
-Backend for the Achivy mobile app. FastAPI modular monolith on PostgreSQL, deployed to Cloud Run.
+Backend for the Achivy mobile app. FastAPI modular monolith on PostgreSQL, running on Cloud Run.
 
+**Live:** https://achivy-api-649643871852.us-central1.run.app · `GET /health`
+
+Push to `main` deploys it. Tests run first, and a failed health check rolls the
+release back.
+
+- [`docs/operations.md`](docs/operations.md) — **what is running, how to change it, what to do when it breaks**
 - [`API-CONTRACT.md`](API-CONTRACT.md) — the contract this implements, endpoint by endpoint
-- [`TASKS.md`](TASKS.md) — the board: every task from here to deployment, with status
+- [`TASKS.md`](TASKS.md) — the board: every task, with status
 - [`docs/architecture.md`](docs/architecture.md) — module layout, adapter boundaries, build order
 - [`docs/access-and-secrets.md`](docs/access-and-secrets.md) — accounts, IAM, and how this stays free
+- [`docs/secrets-checklist.md`](docs/secrets-checklist.md) — every credential and where it came from
 
 ---
 

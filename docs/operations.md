@@ -1,0 +1,152 @@
+# Operations
+
+What is running, how to change it, and what to do when it breaks.
+
+**Live:** https://achivy-api-649643871852.us-central1.run.app
+
+---
+
+## The estate
+
+| Thing | Where | Notes |
+|---|---|---|
+| API | Cloud Run `achivy-api`, us-central1 | min 0 / max 2, 512Mi, 1 vCPU |
+| Database | Neon `neondb`, AWS us-east-2 | pooled for the app, direct for Alembic |
+| Media | GCS `achivy-media-prod` | public **get**, no **list** |
+| Config | Secret Manager `achivy-env` | mounted at `/secrets/env` |
+| Jobs | Cloud Scheduler ×3 | hourly / daily 03:00 / Monday 04:00, all UTC |
+| Images | Artifact Registry `achivy` | keeps the 3 most recent |
+| Email | Gmail SMTP as javeln2026@gmail.com | ~500 recipients/day on a free account |
+| Budget | $1, alerts at 50 / 90 / 100% | notifies, does not stop spending |
+
+GCP project `achivy-prod` (`649643871852`) in org `javeln2026-org`, owned by
+javeln2026@gmail.com.
+
+---
+
+## Deploying
+
+**Push to `main`.** CI runs the tests, builds the image, and only then deploys.
+Nothing else is needed.
+
+```
+push to main
+  ├─ test    ruff, format, migrations up+down, 352 tests, coverage ≥70%
+  ├─ image   build the runtime target, fail if over 400MB
+  └─ deploy  migrate Neon → build → push → deploy → smoke test
+                                                  └─ roll back if unhealthy
+```
+
+GitHub authenticates with **Workload Identity Federation** — a short-lived OIDC
+token, no JSON key anywhere — and the provider is conditioned on this one
+repository, so no other repo can mint credentials for it.
+
+`./scripts/deploy.sh` does the same thing from a laptop, and is also what
+creates any missing infrastructure. Both are idempotent.
+
+### Changing configuration
+
+Config lives in one secret. Editing it takes two steps, and the second is the
+one people forget:
+
+```bash
+vim .env.production
+gcloud secrets versions add achivy-env --data-file=.env.production
+gcloud run services update achivy-api --region=us-central1 \
+  --update-labels="secret-rev=$(date +%s)"
+```
+
+A `:latest` secret is resolved **when a revision is created**, not on every
+read. Adding a version changes nothing on its own — the old values keep serving
+until a new revision exists. `deploy.sh` forces one; by hand you must too.
+
+Old versions get disabled after each deploy because the free tier counts
+**active versions**, not secrets.
+
+### Rolling back
+
+```bash
+gcloud run revisions list --service=achivy-api --region=us-central1
+gcloud run services update-traffic achivy-api --region=us-central1 \
+  --to-revisions=achivy-api-00002-bdp=100
+```
+
+CI does this automatically when the post-deploy health check fails. It does not
+roll back the database: a migration that needs undoing is a manual
+`alembic downgrade`.
+
+---
+
+## Checking on it
+
+```bash
+curl https://achivy-api-649643871852.us-central1.run.app/health
+curl 'https://achivy-api-649643871852.us-central1.run.app/health?deep=true'
+```
+
+The default check is deliberately shallow. `?deep=true` also probes the bucket,
+which is a Class B operation — at one uptime check a minute that would spend
+most of the 50k monthly free allowance on health checks alone.
+
+```bash
+# recent errors
+gcloud logging read 'resource.type="cloud_run_revision" AND severity>=ERROR' \
+  --limit=20 --freshness=1h
+
+# what a job run did
+gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.message=~"job tick"' \
+  --limit=5 --freshness=24h
+
+# every email the service has sent
+gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.message=~"email sent"' \
+  --limit=20 --freshness=24h
+```
+
+Run a job by hand:
+
+```bash
+gcloud scheduler jobs run achivy-hourly --location=us-central1
+```
+
+`gcloud scheduler jobs describe` reports `status.code: -1` even for successful
+runs. Check the Cloud Run logs for a request from `Google-Cloud-Scheduler`
+instead — that is the honest signal.
+
+---
+
+## Costs
+
+Everything sits inside a free allowance. The five ways that stops being true,
+in the order they are likely to happen:
+
+1. **Losing `--max-instances 2`.** The Cloud Run default is 100.
+2. **Setting `--min-instances 1`** to avoid cold starts. About $8/month, and it
+   defeats the entire arrangement.
+3. **Turning on WebSockets** without `WS_MAX_SESSION_SECONDS`. Cloud Run bills
+   CPU for a request's whole duration, and one socket held open all day is
+   roughly half the monthly vCPU allowance.
+4. **A bucket outside us-central1 / us-east1 / us-west1.** Billed from the
+   first byte, and moving it later means rewriting stored URLs.
+5. **Artifact Registry past 0.5GB.** The cleanup policy keeps 3 versions.
+
+Cold start is 1.5–2s, warm requests ~0.35s. That is the price of `min 0`.
+
+---
+
+## Known limits
+
+**Email is a personal Gmail.** Around 500 recipients a day, and the From
+address must stay javeln2026@gmail.com. Fine for now; a verified domain is the
+upgrade, and it improves deliverability at the same time.
+
+**Rate limits and idempotency are in-process.** Correct at one or two
+instances. Past that they need Redis — the interfaces are already in place, so
+it is a config change rather than a rewrite.
+
+**No self-serve account restore.** Deletion schedules a purge 30 days out and
+the email says to reply, which lands in javeln2026@gmail.com. Recovery is
+manual until an endpoint exists.
+
+**`roles/owner` does not grant GCS access in this org.** Creating a bucket
+works, then `buckets.get` is denied. `roles/storage.admin` at project level is
+granted explicitly for this reason; do not assume owner is enough.

@@ -36,14 +36,14 @@ not `done` — that distinction is the whole point of the board.
 | 13 · Legal | 3 | 0 | 0 | 0 | 3 |
 | 14 · Background jobs | 9 | 0 | 0 | 0 | 9 |
 | 15 · Realtime (deferred) | 5 | 1 | 0 | 0 | 4 |
-| CI & quality | 11 | 4 | 0 | 0 | 7 |
-| Deployment | 22 | 22 | 0 | 0 | 0 |
+| CI & quality | 11 | 0 | 0 | 0 | 11 |
+| Deployment | 22 | 5 | 0 | 0 | 17 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
-| Blocking decisions | 8 | 3 | 0 | 0 | 5 |
-| **Total** | **220** | **32** | **5** | **0** | **183** |
+| Blocking decisions | 8 | 0 | 0 | 0 | 8 |
+| **Total** | **220** | **8** | **5** | **0** | **207** |
 
-**All 15 build phases complete.** 61 paths live, 317 tests passing, CI green.
-What remains is deployment and the CI/quality tail.
+**Built and deployed.** https://achivy-api-649643871852.us-central1.run.app
+365 tests, push-to-main deploys. Runbook: [docs/operations.md](docs/operations.md).
 
 ---
 
@@ -355,12 +355,12 @@ Off until polling demonstrably hurts. A held-open socket is the free tier's main
 | ✅ done | pytest job with Postgres service container | green |
 | ✅ done | Migration check — `upgrade head` then `downgrade -1` | green |
 | ✅ done | Docker build + image size assertion (<250MB) | 322MB of a 400MB budget |
-| ⬜ todo | Coverage floor on `service.py` modules | |
-| ⬜ todo | Branch protection on `main` | |
-| ⬜ todo | Dependabot / renovate | |
-| ✅ done | `README.md` — quickstart, layout, how to run tests |  |
-| ⬜ todo | Decide Playwright's role or drop it | no browser surface exists |
-| ✅ done | Seed script for local development | |
+| ✅ done | Coverage floor on `service.py` modules | 70%, ratchet up |
+| ✅ done | Branch protection on `main` | test + image required, no force push |
+| ✅ done | Dependabot / renovate | grouped weekly |
+| ✅ done | `README.md` — quickstart, layout, how to run tests | plus operations runbook |
+| ✅ done | Decide Playwright's role or drop it | dropped: no browser surface |
+| ✅ done | Seed script for local development | make seed |
 
 ---
 
@@ -370,38 +370,38 @@ Off until polling demonstrably hurts. A held-open socket is the free tier's main
 
 | Status | Task | Notes |
 |---|---|---|
-| ⬜ todo | Neon project + both connection strings | pooled for app, direct for Alembic |
-| ⬜ todo | Resend account + SMTP credentials | `resend.dev` sender, no domain needed |
-| ⬜ todo | GCP project `achivy`, 8 APIs, region `us-central1` | US region is required for free GCS |
-| ⬜ todo | GCS bucket + public read + lifecycle rules | tmp/ 1d, proof/ 90d |
-| ⬜ todo | Artifact Registry repo + cleanup policy (keep 3) | |
-| ⬜ todo | Service accounts: run, deployer, scheduler | |
-| ⬜ todo | `achivy-env` secret from the production env file | one secret, not nine |
-| ⬜ todo | Workload Identity Federation pool bound to the repo | no JSON keys |
-| ⬜ todo | Budget alert at $1 | |
+| ✅ done | Neon project + both connection strings | live, 44 tables |
+| ✅ done | Resend account + SMTP credentials | replaced by Gmail SMTP |
+| ✅ done | GCP project `achivy`, 8 APIs, region `us-central1` | achivy-prod under javeln2026-org |
+| ✅ done | GCS bucket + public read + lifecycle rules | get without list; tmp 1d, proof 90d |
+| ✅ done | Artifact Registry repo + cleanup policy (keep 3) | keeps 3 |
+| ✅ done | Service accounts: run, deployer, scheduler | per-resource IAM |
+| ✅ done | `achivy-env` secret from the production env file | one active version |
+| ✅ done | Workload Identity Federation pool bound to the repo | no JSON keys |
+| ✅ done | Budget alert at $1 | 50/90/100% |
 | ⬜ todo | Apple Developer + APNs + Expo token | **deferred** until a device build |
 
 ### Pipeline
 
 | Status | Task | Notes |
 |---|---|---|
-| ⬜ todo | Dockerfile runtime target verified slim | written, unbuilt |
-| ⬜ todo | GH Actions: build + push to Artifact Registry | |
-| ⬜ todo | GH Actions: run migrations before deploy | Cloud Run job, direct Neon URL |
-| ⬜ todo | GH Actions: deploy with `--max-instances 2 --min-instances 0` | the cost guard |
-| ⬜ todo | Smoke test against the deployed URL after each deploy | |
-| ⬜ todo | Rollback procedure documented | Cloud Run revision pinning |
+| ✅ done | Dockerfile runtime target verified slim | 324MB |
+| ✅ done | GH Actions: build + push to Artifact Registry | on main |
+| ✅ done | GH Actions: run migrations before deploy | direct Neon host |
+| ✅ done | GH Actions: deploy with `--max-instances 2 --min-instances 0` | the cost guard, in CI |
+| ✅ done | Smoke test against the deployed URL after each deploy | rolls back on failure |
+| ✅ done | Rollback procedure documented | docs/operations.md |
 
 ### Post-deploy
 
 | Status | Task | Notes |
 |---|---|---|
-| ⬜ todo | 3 Cloud Scheduler jobs (hourly/daily/weekly) | needs a live URL |
+| ✅ done | 3 Cloud Scheduler jobs (hourly/daily/weekly) | verified firing |
 | ⬜ todo | Sentry wired, traces at 0.0 | |
 | ⬜ todo | Uptime check on `/health` | |
 | ⬜ todo | Log-based alert on 5xx rate | |
 | ⬜ todo | Verify the free tier held: first month's bill is $0 | |
-| ⬜ todo | Load sanity check — cold start under 3s | |
+| ✅ done | Load sanity check — cold start under 3s | 1.7s cold, 0.35s warm |
 
 ---
 
@@ -433,8 +433,8 @@ implementation detail — the client will need each of these to exist.
 | ✅ done | Streak reset vs decrement; freeze armed vs automatic | phases 4, 11 |
 | ✅ done | League size and cadence | phase 11 |
 | ✅ done | Private accounts in leagues | phase 11 |
-| ⬜ todo | Shared task semantics | phase 3 |
-| ⬜ todo | User-created groups | phase 8 |
-| ⬜ todo | Timezone change behaviour mid-streak | phase 4 |
+| ✅ done | Shared task semantics | one row per person; implemented |
+| ✅ done | User-created groups | editorial only at launch |
+| ✅ done | Timezone change behaviour mid-streak | pinned, changeable via PATCH /me |
 
 Proposed defaults for all eight are in [`architecture.md` §7](./architecture.md).
