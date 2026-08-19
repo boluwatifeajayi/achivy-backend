@@ -45,10 +45,31 @@ JUNK_CLIMB_LIKE = ["W17%"]
 # Everything that only existed to be tested against. Order does not matter:
 # these are wiped wholesale rather than filtered.
 WIPE = [
-    NotificationActor, Notification, PostReaction, PostLike, PostReport, Comment, Post,
-    Message, ConversationParticipant, Conversation, ClimbSession, TaskCompletion,
-    StreakDay, LeagueEntry, LeagueSeason, WeeklyRecap, UserBadge, InventoryItem,
-    Purchase, Nudge, Block, FollowRequest, Follow, HandleChange, IdempotencyKey,
+    NotificationActor,
+    Notification,
+    PostReaction,
+    PostLike,
+    PostReport,
+    Comment,
+    Post,
+    Message,
+    ConversationParticipant,
+    Conversation,
+    ClimbSession,
+    TaskCompletion,
+    StreakDay,
+    LeagueEntry,
+    LeagueSeason,
+    WeeklyRecap,
+    UserBadge,
+    InventoryItem,
+    Purchase,
+    Nudge,
+    Block,
+    FollowRequest,
+    Follow,
+    HandleChange,
+    IdempotencyKey,
     MediaObject,
 ]
 
@@ -56,32 +77,49 @@ WIPE = [
 async def main() -> None:
     async with SessionFactory() as session:
         users = (
-            await session.execute(select(User).where(User.handle.not_in(KEEP_HANDLES)))
-        ).scalars().all()
+            (await session.execute(select(User).where(User.handle.not_in(KEEP_HANDLES))))
+            .scalars()
+            .all()
+        )
         groups = (
-            await session.execute(select(Group).where(Group.id.not_in(EDITORIAL_GROUPS)))
-        ).scalars().all()
+            (await session.execute(select(Group).where(Group.id.not_in(EDITORIAL_GROUPS))))
+            .scalars()
+            .all()
+        )
         tasks = (
-            await session.execute(
-                select(Task).where(
-                    or_(Task.title.in_(JUNK_TASKS), *[Task.title.like(p) for p in JUNK_TASK_LIKE])
-                )
-            )
-        ).scalars().all()
-        climbs = (
-            await session.execute(
-                select(Climb).where(
-                    or_(
-                        Climb.title.in_(JUNK_CLIMBS),
-                        *[Climb.title.like(p) for p in JUNK_CLIMB_LIKE],
+            (
+                await session.execute(
+                    select(Task).where(
+                        or_(
+                            Task.title.in_(JUNK_TASKS),
+                            *[Task.title.like(p) for p in JUNK_TASK_LIKE],
+                        )
                     )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
+        climbs = (
+            (
+                await session.execute(
+                    select(Climb).where(
+                        or_(
+                            Climb.title.in_(JUNK_CLIMBS),
+                            *[Climb.title.like(p) for p in JUNK_CLIMB_LIKE],
+                        )
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         media = (await session.execute(select(MediaObject))).scalars().all()
         kept = (
-            await session.execute(select(User).where(User.handle.in_(KEEP_HANDLES)))
-        ).scalars().all()
+            (await session.execute(select(User).where(User.handle.in_(KEEP_HANDLES))))
+            .scalars()
+            .all()
+        )
 
         print("DRY RUN — nothing will be deleted\n" if not APPLY else "APPLYING\n")
         print(f"accounts to remove ({len(users)}):")
@@ -138,16 +176,26 @@ async def main() -> None:
             update(User)
             .where(User.handle.in_(KEEP_HANDLES))
             .values(
-                xp=0, coins=0, streak=0, best_streak=0, goals_completed=0, level=1,
-                avatar_url=None, avatar_blurhash=None,
+                xp=0,
+                coins=0,
+                streak=0,
+                best_streak=0,
+                goals_completed=0,
+                level=1,
+                avatar_url=None,
+                avatar_blurhash=None,
             )
         )
         await session.commit()
 
         print("\nremaining:")
         for model, label in [
-            (User, "users"), (Group, "groups"), (Task, "tasks"), (Climb, "climbs"),
-            (Post, "posts"), (MediaObject, "media_objects"),
+            (User, "users"),
+            (Group, "groups"),
+            (Task, "tasks"),
+            (Climb, "climbs"),
+            (Post, "posts"),
+            (MediaObject, "media_objects"),
         ]:
             count = len((await session.execute(select(model))).scalars().all())
             print(f"  {label:16} {count}")
