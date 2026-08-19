@@ -132,6 +132,33 @@ async def list_day(session: AsyncSession, user: User, day: date | None) -> dict:
     }
 
 
+AGENDA_LIMIT = 100
+
+
+async def agenda(session: AsyncSession, user: User) -> dict:
+    """Everything pending outside of today, split at the caller's local day.
+
+    Both sides are pending-only (completed tasks have nothing left to act on)
+    and capped — a personal task list that runs past a hundred overdue items
+    has bigger problems than pagination.
+    """
+    today = local_today(user.timezone)
+
+    overdue_result = await session.execute(
+        select(Task)
+        .where(Task.user_id == user.id, Task.completed.is_(False), Task.scheduled_on < today)
+        .order_by(Task.scheduled_on.desc())
+        .limit(AGENDA_LIMIT)
+    )
+    upcoming_result = await session.execute(
+        select(Task)
+        .where(Task.user_id == user.id, Task.completed.is_(False), Task.scheduled_on > today)
+        .order_by(Task.scheduled_on.asc())
+        .limit(AGENDA_LIMIT)
+    )
+    return {"overdue": list(overdue_result.scalars()), "upcoming": list(upcoming_result.scalars())}
+
+
 async def _xp_earned_on(session: AsyncSession, user: User, day: date) -> int:
     from app.modules.tasks.models import TaskCompletion
 

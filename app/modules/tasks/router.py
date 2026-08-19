@@ -9,6 +9,7 @@ from app.core import idempotency
 from app.core.deps import CurrentUser, DbSession
 from app.modules.tasks import completion, service
 from app.modules.tasks.schemas import (
+    AgendaOut,
     AwardsOut,
     BadgeOut,
     CompleteTaskIn,
@@ -49,6 +50,19 @@ async def today(
         date=day["date"],
         tasks=[await _task_out(session, t) for t in day["tasks"]],
         summary=TodaySummary(**day["summary"]),
+    )
+
+
+@router.get("/agenda", response_model=AgendaOut)
+async def agenda(user: CurrentUser, session: DbSession) -> AgendaOut:
+    """Everything pending outside of today — Past and Later tabs.
+
+    New endpoint, not yet exercised by a test. See TASKS.md Phase 3.
+    """
+    result = await service.agenda(session, user)
+    return AgendaOut(
+        overdue=[await _task_out(session, t) for t in result["overdue"]],
+        upcoming=[await _task_out(session, t) for t in result["upcoming"]],
     )
 
 

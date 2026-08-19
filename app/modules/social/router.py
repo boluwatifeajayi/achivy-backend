@@ -29,6 +29,18 @@ async def search_users(
     return [UserOut.from_user(u, viewer=user) for u in found]
 
 
+@router.get("/users/suggested", response_model=list[UserOut])
+async def suggested_users(
+    user: CurrentUser, session: DbSession, limit: int = Query(20, ge=1, le=50)
+) -> list[UserOut]:
+    """Who-to-follow for an empty feed. No query needed, unlike `/users?q=`.
+
+    New endpoint — not yet exercised by a test. See TASKS.md Phase 6.
+    """
+    found = await service.suggested(session, user, limit=limit)
+    return [UserOut.from_user(u, viewer=user) for u in found]
+
+
 @router.get("/users/requests", response_model=list[FollowRequestOut])
 async def list_follow_requests(user: CurrentUser, session: DbSession) -> list[FollowRequestOut]:
     """Pending requests on a private account.

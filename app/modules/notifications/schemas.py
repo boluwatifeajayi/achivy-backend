@@ -14,8 +14,6 @@ NotificationType = Literal[
     "group_goal_met",
     "streak_at_risk",
     "climb_partner_logged",
-    # Not in the contract's closed enum, though it sends this notification.
-    # Contract gap: the client cannot render a type it does not know.
     "climb_invite",
 ]
 

@@ -124,7 +124,10 @@ async def complete_task(
         post = Post(
             author_id=user.id,
             task_id=task.id,
-            caption=(caption or "").strip()[:280] or None,
+            # No caption typed → the post still needs to say what happened,
+            # not just render blank. The task's own title is the honest
+            # default; a real caption always overrides it.
+            caption=(caption or "").strip()[:280] or task.title,
             category=task.category,
             audience=audience,
             photo_url=media.url if include_photo else None,

@@ -23,6 +23,11 @@ class TaskOut(Schema):
     share_to_feed: bool
     climb_id: str | None = None
     shared_with: UserOut | None = None
+    # The local day this task is scheduled on — always set (an "Anytime" task
+    # still belongs to one specific day). New: lets the client group tasks
+    # into past/today/upcoming instead of only ever fetching one day at a
+    # time. Not yet in API-CONTRACT.md's Task entity — see TASKS.md.
+    scheduled_on: dt.date
 
 
 class TodaySummary(Schema):
@@ -37,6 +42,16 @@ class TodayOut(Schema):
     date: dt.date
     tasks: list[TaskOut]
     summary: TodaySummary
+
+
+class AgendaOut(Schema):
+    """Everything pending outside of today — the Past and Later tabs.
+
+    New endpoint, unverified — see TASKS.md Phase 3.
+    """
+
+    overdue: list[TaskOut]
+    upcoming: list[TaskOut]
 
 
 class CreateTaskIn(Schema):

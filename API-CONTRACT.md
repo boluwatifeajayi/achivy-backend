@@ -243,7 +243,7 @@ A completed task shared to the feed. Proof photo optional.
 | `id` | string | **required** |
 | `author` | User | **required** Embedded, not an id — the feed must not N+1. |
 | `createdAt` | string | **required** |
-| `caption` | string | Max 280 chars. |
+| `caption` | string | Max 280 chars. Defaults to the completed task's title when the client sends none — a post never renders blank. |
 | `category` | CategoryKey | **required** Renders as the corner tag. |
 | `photoUrl` | string \| null | Null renders the text-only completion row. |
 | `photoBlurhash` | string \| null | Required whenever `photoUrl` is set. |
@@ -325,7 +325,7 @@ anything unknown.
 ### NotificationType
 
 `friend_completed` · `badge_earned` · `post_comment` · `post_reaction` · `new_follower` ·
-`nudge_received` · `group_goal_met` · `streak_at_risk` · `climb_partner_logged`
+`nudge_received` · `group_goal_met` · `streak_at_risk` · `climb_partner_logged` · `climb_invite`
 
 ### ReactionKey
 

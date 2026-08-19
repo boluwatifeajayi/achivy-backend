@@ -258,6 +258,27 @@ async def search(session: AsyncSession, viewer: User, query: str, limit: int = 2
     return [u for u in result.scalars() if u.id not in hidden][:limit]
 
 
+async def suggested(session: AsyncSession, viewer: User, limit: int = 20) -> list[User]:
+    """Cold-start "who to follow" for an empty feed — no query required, unlike
+    `search`. No stronger ranking signal (mutuals, activity) exists yet;
+    newest-members-first is deliberately the simplest thing that works.
+
+    New endpoint, not yet in API-CONTRACT.md's "Friends & nudges" section as
+    written by hand — added alongside this. See TASKS.md: unverified.
+    """
+    hidden = await blocked_ids(session, viewer.id)
+    followed = set(await following_ids(session, viewer.id))
+    excluded = hidden | followed
+
+    result = await session.execute(
+        select(User)
+        .where(User.deleted_at.is_(None), User.id != viewer.id)
+        .order_by(User.created_at.desc())
+        .limit(limit + len(excluded))
+    )
+    return [u for u in result.scalars() if u.id not in excluded][:limit]
+
+
 def hash_identifier(value: str) -> str:
     """Must match what the client computes; the salt ships in the app binary,
     so it is obfuscation rather than a secret."""
