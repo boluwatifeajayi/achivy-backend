@@ -54,6 +54,9 @@ seed: ## Seed editorial groups, shop items and legal docs (idempotent)
 psql: ## Open a psql shell
 	$(COMPOSE) exec postgres psql -U achivy -d achivy
 
+bench: ## Time the image pipeline
+	$(COMPOSE) run --rm api python scripts/bench_images.py
+
 emails: ## Send one of each email into Mailpit to look at
 	$(COMPOSE) run --rm api python scripts/preview_emails.py
 	@echo 'open http://localhost:8025'
@@ -78,4 +81,4 @@ deploy: ## Deploy to Cloud Run (needs gcloud auth)
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check emails ws-check secret deploy psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check bench emails ws-check secret deploy psql smoke

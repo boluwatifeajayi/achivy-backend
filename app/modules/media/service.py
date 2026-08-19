@@ -1,5 +1,6 @@
 """Proof photo ingest."""
 
+import asyncio
 import hashlib
 import logging
 
@@ -28,9 +29,15 @@ async def store_proof(
         raise UnsupportedMediaType("Use a JPEG, PNG or HEIC image.")
 
     try:
-        # Downscaling here is what makes the 5GB storage tier hold: a 12MB
-        # iPhone HEIC lands at roughly 200KB.
-        processed = process_proof(raw, settings.proof_max_edge_px, settings.proof_jpeg_quality)
+        # Downscaling here is what makes the 5GB storage tier hold: a 12MP
+        # phone photo lands at roughly 25KB.
+        #
+        # Off the event loop: decode and re-encode are CPU-bound, and holding
+        # the loop for even 200ms makes every other request on this instance
+        # queue behind one photo.
+        processed = await asyncio.to_thread(
+            process_proof, raw, settings.proof_max_edge_px, settings.proof_jpeg_quality
+        )
     except Exception as exc:
         log.warning("proof processing failed for %s: %s", user.id, exc)
         raise UnsupportedMediaType("That image could not be read.") from exc

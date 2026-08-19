@@ -204,3 +204,82 @@ async def test_common_formats_are_accepted(client, registered, mime):
     response = await upload(client, registered["auth"], buffer.getvalue(), mime=mime)
 
     assert response.status_code == 200
+
+
+# --- compression behaviour -------------------------------------------------
+
+
+def photo(size=(3024, 4032)) -> bytes:
+    """Portrait, like a phone holds it."""
+    image = Image.new("RGB", size, (40, 90, 160))
+    for i in range(30):
+        x = 40 + i * (size[0] // 32)
+        image.paste((240 - i * 5, 90 + i * 4, 60), (x, 400, x + 40, size[1] - 400))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=95)
+    return buffer.getvalue()
+
+
+def test_a_phone_photo_is_capped_on_its_long_edge():
+    from app.core.config import settings
+    from app.core.images import process_proof
+
+    out = process_proof(photo(), settings.proof_max_edge_px, settings.proof_jpeg_quality)
+
+    assert max(out.width, out.height) == settings.proof_max_edge_px
+    # Portrait in, portrait out: cropping someone's photo to fit is not ours to do.
+    assert out.height > out.width
+
+
+def test_aspect_ratio_survives():
+    from app.core.images import process_proof
+
+    original = photo((4000, 2000))
+    out = process_proof(original, 1440, 80)
+
+    assert round(out.width / out.height, 2) == 2.0
+
+
+def test_a_small_photo_is_not_upscaled():
+    """draft() picks a decode scale at or above the target, and thumbnail only
+    ever shrinks — a 600px photo must come back 600px, not blown up to 1440."""
+    from app.core.images import process_proof
+
+    out = process_proof(photo((600, 800)), 1440, 80)
+
+    assert (out.width, out.height) == (600, 800)
+
+
+def test_compression_is_aggressive_but_the_image_is_still_real():
+    from app.core.images import process_proof
+
+    original = photo()
+    out = process_proof(original, 1440, 80)
+
+    assert len(out.data) < len(original) / 4, "should be a large reduction"
+    assert len(out.data) > 5_000, "suspiciously small — likely a blank or broken image"
+    decoded = Image.open(io.BytesIO(out.data))
+    assert decoded.size == (out.width, out.height)
+
+
+def test_avatars_come_out_square_with_a_thumbnail():
+    from app.core.images import process_avatar
+
+    out = process_avatar(photo(), 512, 128)
+
+    assert (out.width, out.height) == (512, 512)
+    assert Image.open(io.BytesIO(out.data)).size == (512, 512)
+    assert Image.open(io.BytesIO(out.thumb)).size == (128, 128)
+    assert len(out.thumb) < len(out.data)
+
+
+def test_the_blurhash_still_describes_the_image_after_the_faster_decode():
+    from app.core.images import process_proof
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (2000, 2000), (10, 200, 90)).save(buffer, format="JPEG")
+    green = process_proof(buffer.getvalue(), 1440, 80).blurhash
+    blue = process_proof(photo(), 1440, 80).blurhash
+
+    assert len(green) == 6 + (4 * 3 - 1) * 2
+    assert green != blue, "different images must not share a blurhash"

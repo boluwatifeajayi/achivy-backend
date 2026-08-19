@@ -1,5 +1,6 @@
 """Profile, avatar and settings."""
 
+import asyncio
 import hashlib
 import logging
 from datetime import timedelta
@@ -155,7 +156,9 @@ async def store_avatar(
         raise UnsupportedMediaType("Use a JPEG, PNG or HEIC image.")
 
     try:
-        processed = process_avatar(raw, settings.avatar_size_px, settings.avatar_thumb_px)
+        processed = await asyncio.to_thread(
+            process_avatar, raw, settings.avatar_size_px, settings.avatar_thumb_px
+        )
     except Exception as exc:
         log.warning("avatar processing failed for %s: %s", user.id, exc)
         raise UnsupportedMediaType("That image could not be read.") from exc
@@ -166,10 +169,13 @@ async def store_avatar(
     path = f"av/{user.id}/{digest}.jpg"
     thumb_path = f"av/{user.id}/{digest}_{settings.avatar_thumb_px}.jpg"
 
+    # Two independent network writes; doing them one after the other doubles
+    # the slowest part of the request for no reason.
     storage = get_storage()
-    stored = await storage.put(path, processed.data, processed.content_type)
+    writes = [storage.put(path, processed.data, processed.content_type)]
     if processed.thumb:
-        await storage.put(thumb_path, processed.thumb, processed.content_type)
+        writes.append(storage.put(thumb_path, processed.thumb, processed.content_type))
+    stored = (await asyncio.gather(*writes))[0]
 
     media = MediaObject(
         owner_id=user.id,

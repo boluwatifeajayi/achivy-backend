@@ -152,6 +152,39 @@ Cold start is 1.5–2s, warm requests ~0.35s. That is the price of `min 0`.
 
 ---
 
+## Images
+
+Uploads are capped, stripped of EXIF, downscaled and re-encoded before storage.
+
+| | Proof | Avatar |
+|---|---|---|
+| Accepted | JPEG · PNG · HEIC, ≤12MB | ≤8MB |
+| Stored | long edge 1440, q80 | 512 square, plus a 128 thumbnail |
+| Typical | a 12MP photo lands at 25–65KB | ~4KB |
+| Time | ~120ms | ~70ms |
+
+That timing is worth protecting. Two things make it fast and both are easy to
+undo by accident:
+
+- **`draft()`** lets libjpeg decode a 12MP JPEG straight to roughly the size we
+  need, instead of materialising it in full.
+- **Stripping EXIF with `paste`** into a fresh canvas is a C-level blit.
+  Doing the same with `putdata(list(getdata()))` builds a list of a million
+  Python tuples and costs 397ms on its own — more than everything else
+  combined. That was the original implementation; removing it took a 12MP photo
+  from 1.26s to 0.12s.
+
+`make bench` re-measures. Processing runs in a worker thread, so a large upload
+does not stall other requests: `/health` stays at ~7ms while a 12MP photo is
+being processed.
+
+**The remaining wait is the network, not the server.** Uploading an unmodified
+8MB photo over mobile data dwarfs 120ms of processing. The fix for that is on
+the client: resize to ~1600px before uploading (Expo's `ImageManipulator`).
+The server will still cap and re-encode, so nothing downstream changes.
+
+---
+
 ## Known limits
 
 **Email is a personal Gmail.** Around 500 recipients a day, and the From
