@@ -331,3 +331,63 @@ async def test_replay_survives_a_later_uncomplete(client, registered):
     replayed = (await complete(client, registered["auth"], task["id"], key="k1")).json()
 
     assert replayed == original
+
+
+async def test_a_post_with_no_caption_falls_back_to_the_task_title(client, registered):
+    """A blank caption used to produce a post that said nothing at all."""
+    task = await make_task(client, registered["auth"], title="Swim 40 laps")
+
+    body = (await complete(client, registered["auth"], task["id"])).json()
+
+    assert body["post"]["caption"] == "Swim 40 laps"
+
+
+async def test_a_real_caption_always_wins(client, registered):
+    task = await make_task(client, registered["auth"], title="Swim 40 laps")
+
+    body = (await complete(client, registered["auth"], task["id"], caption="before sunrise")).json()
+
+    assert body["post"]["caption"] == "before sunrise"
+
+
+async def test_a_whitespace_caption_is_treated_as_none(client, registered):
+    task = await make_task(client, registered["auth"], title="Swim 40 laps")
+
+    body = (await complete(client, registered["auth"], task["id"], caption="   ")).json()
+
+    assert body["post"]["caption"] == "Swim 40 laps"
+
+
+async def test_the_fallback_caption_shows_up_in_the_feed(client, registered):
+    task = await make_task(client, registered["auth"], title="Read 20 pages")
+    await complete(client, registered["auth"], task["id"])
+
+    page = (await client.get("/v1/feed", headers=registered["auth"])).json()
+
+    assert page["data"][0]["post"]["caption"] == "Read 20 pages"
+
+
+async def test_tasks_expose_the_day_they_are_scheduled_on(client, registered):
+    """New field: lets the client group past/today/upcoming instead of
+    fetching one day at a time."""
+    from datetime import date
+
+    task = await make_task(client, registered["auth"])
+
+    assert task["scheduledOn"] == date.today().isoformat()
+
+
+async def test_scheduled_on_is_present_everywhere_a_task_is_returned(client, registered):
+    task = await make_task(client, registered["auth"])
+
+    today = (await client.get("/v1/tasks", headers=registered["auth"])).json()
+    patched = (
+        await client.patch(
+            f"/v1/tasks/{task['id']}", json={"title": "renamed"}, headers=registered["auth"]
+        )
+    ).json()
+    completed = (await complete(client, registered["auth"], task["id"])).json()
+
+    assert "scheduledOn" in today["tasks"][0]
+    assert "scheduledOn" in patched
+    assert "scheduledOn" in completed["task"]

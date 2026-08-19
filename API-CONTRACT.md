@@ -196,6 +196,7 @@ A single item on someone's Today list.
 | `shareToFeed` | boolean | Whether completing this posts to the feed. |
 | `climbId` | string \| null | Completion increments this climb. |
 | `sharedWith` | User \| null | Present for a shared task ("Gym with Theo"). |
+| `scheduledOn` | string | **required** Date only. The local day this belongs to — always set, including for "Anytime" tasks, so the client can group past/today/upcoming. |
 
 ### Climb
 
@@ -581,6 +582,19 @@ them.
 `comboExpiresAt` powers the "two more before noon keeps your ×2 combo alive" line. Send it `null`
 when no combo is running.
 
+### `GET /tasks/agenda`
+
+Everything still pending outside today — the Past and Later tabs. Both lists are
+pending-only and capped at 100; a personal list running past a hundred overdue items has a
+bigger problem than pagination. The split follows the caller's own local day.
+
+```jsonc
+{
+  "overdue":  [ Task ],   // newest miss first
+  "upcoming": [ Task ]    // soonest first
+}
+```
+
 ### `POST /tasks`
 
 The Add task sheet.
@@ -800,6 +814,15 @@ A friend's profile. Adds the relationship context the screen shows:
   "recentProof": [{ "postId", "url", "blurhash" }]
 }
 ```
+
+### `GET /users/suggested`
+
+Who to follow when the feed is empty, without needing anything typed. Excludes
+yourself, anyone you already follow, anyone you have a pending request to, and
+anyone blocked in either direction. Ranked newest-member-first until there is a
+stronger signal to rank by.
+
+`?limit=` defaults to 20 and caps at 50.
 
 ### `GET /users?q=rosa`
 

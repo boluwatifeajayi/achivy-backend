@@ -268,7 +268,19 @@ async def suggested(session: AsyncSession, viewer: User, limit: int = 20) -> lis
     """
     hidden = await blocked_ids(session, viewer.id)
     followed = set(await following_ids(session, viewer.id))
-    excluded = hidden | followed
+    # A pending request is already a decision. Suggesting that person again
+    # offers a Follow button that does nothing new and wastes a slot.
+    pending = set(
+        (
+            await session.execute(
+                select(FollowRequest.target_id).where(
+                    FollowRequest.requester_id == viewer.id,
+                    FollowRequest.status == "pending",
+                )
+            )
+        ).scalars()
+    )
+    excluded = hidden | followed | pending
 
     result = await session.execute(
         select(User)

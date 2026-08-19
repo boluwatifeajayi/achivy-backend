@@ -23,10 +23,10 @@ not `done` — that distinction is the whole point of the board.
 | 0 · Foundation (incl. adapters) | 20 | 0 | 4 | 0 | 16 |
 | 1 · Auth & account | 14 | 0 | 1 | 0 | 13 |
 | 2 · Profile & settings | 12 | 0 | 0 | 0 | 12 |
-| 3 · Tasks / Today | 10 | 0 | 1 | 0 | 9 |
+| 3 · Tasks / Today | 10 | 0 | 0 | 0 | 10 |
 | 4 · Proof & completion | 13 | 0 | 0 | 0 | 13 |
 | 5 · Climbs | 12 | 0 | 0 | 0 | 12 |
-| 6 · Social graph | 14 | 0 | 1 | 0 | 13 |
+| 6 · Social graph | 14 | 0 | 0 | 0 | 14 |
 | 7 · Feed & posts | 16 | 0 | 0 | 0 | 16 |
 | 8 · Groups | 9 | 0 | 0 | 0 | 9 |
 | 9 · Messages | 9 | 0 | 0 | 0 | 9 |
@@ -40,10 +40,10 @@ not `done` — that distinction is the whole point of the board.
 | Deployment | 22 | 3 | 0 | 0 | 19 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
 | Blocking decisions | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **222** | **6** | **7** | **0** | **209** |
+| **Total** | **222** | **6** | **5** | **0** | **211** |
 
 **Built and deployed.** https://achivy-api-649643871852.us-central1.run.app
-365 tests, push-to-main deploys, monitored. Runbook: [docs/operations.md](docs/operations.md).
+397 tests, push-to-main deploys, monitored. Runbook: [docs/operations.md](docs/operations.md).
 
 ---
 
@@ -131,7 +131,7 @@ Nothing else can be tested until this runs.
 | ✅ done | `CategoryKey` StrEnum + validation | varchar + edge validation |
 | ✅ done | XP calculation service | proposed defaults in gamification.py |
 | ✅ done | `GET /tasks?date=` — pending + completed, day in the user's zone | local day per user |
-| 🟡 wip | `GET /tasks/agenda` — pending overdue + upcoming, capped 100 each | new; `scheduledOn` added to TaskOut; not in the contract yet, no test |
+| ✅ done | `GET /tasks/agenda` — pending overdue + upcoming, capped 100 each | 13 tests; `scheduledOn` on TaskOut; verified in production |
 | ✅ done | Today summary — total, completed, xpEarned, combo, comboExpiresAt |  |
 | ✅ done | `POST /tasks` | server decides xp |
 | ✅ done | `PATCH /tasks/:id` | recomputes xp |
@@ -189,7 +189,7 @@ The keystone. One transaction across six subsystems.
 | ✅ done | Mutual-follower resolution (cap 3 + full count) | replaces `followedByLine` |
 | ✅ done | `GET /users/:id` — profile + sharedTask + quietDays + streakAtRisk | |
 | ✅ done | `GET /users?q=` — excludes blocked, honours discoverability | |
-| 🟡 wip | `GET /users/suggested` — who-to-follow, no query needed | new; not in the contract yet, no test |
+| ✅ done | `GET /users/suggested` — who-to-follow, no query needed | 13 tests; pending requests excluded; verified in production |
 | ✅ done | `POST /contacts/match` — hashed identifiers only, never persist unmatched | |
 | ✅ done | `POST /users/:id/follow` — private accounts return `status: requested` | |
 | ✅ done | `DELETE /users/:id/follow` | |
