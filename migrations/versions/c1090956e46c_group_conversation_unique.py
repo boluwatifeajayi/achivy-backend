@@ -17,13 +17,9 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.drop_index(op.f("ix_conversations_group_id"), table_name="conversations")
-    op.create_index(
-        op.f("ix_conversations_group_id"), "conversations", ["group_id"], unique=True
-    )
+    op.create_index(op.f("ix_conversations_group_id"), "conversations", ["group_id"], unique=True)
 
 
 def downgrade() -> None:
     op.drop_index(op.f("ix_conversations_group_id"), table_name="conversations")
-    op.create_index(
-        op.f("ix_conversations_group_id"), "conversations", ["group_id"], unique=False
-    )
+    op.create_index(op.f("ix_conversations_group_id"), "conversations", ["group_id"], unique=False)

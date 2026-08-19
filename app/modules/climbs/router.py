@@ -66,7 +66,8 @@ async def _out(session, climb, viewer, today) -> ClimbOut:
                 group_name=group["group_name"],
                 contributors=[
                     GroupContributorOut(
-                        user=UserOut.from_user(c["user"], viewer=viewer), contribution=c["contribution"]
+                        user=UserOut.from_user(c["user"], viewer=viewer),
+                        contribution=c["contribution"],
                     )
                     for c in group["contributors"]
                 ],

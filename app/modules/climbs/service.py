@@ -141,7 +141,10 @@ async def build_out(session: AsyncSession, climb: Climb, viewer: User, today: da
             if member_user is None:
                 continue
             contributors.append(
-                {"user": member_user, "contribution": await contribution(session, climb.id, member_id)}
+                {
+                    "user": member_user,
+                    "contribution": await contribution(session, climb.id, member_id),
+                }
             )
         contributors.sort(key=lambda c: c["contribution"], reverse=True)
         group_out = {
