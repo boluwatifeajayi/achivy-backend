@@ -33,6 +33,15 @@ async def signup(payload: SignupIn, session: DbSession, background: BackgroundTa
         password=payload.password,
     )
     access, refresh, expires_in = await service.issue_session(session, user)
+
+    # Commit before handing over a credential the client will use immediately.
+    # Two reasons this cannot be left to the request teardown: FastAPI closes
+    # yield-dependencies after the response is sent, and it runs background
+    # tasks first — so the welcome email's SMTP round trip was delaying this
+    # commit by a second or more. In that window the token was valid and the
+    # account did not exist yet, and GET /me answered 401.
+    await session.commit()
+
     # After the response, so nobody waits on SMTP to finish signing up.
     background.add_task(service.send_welcome, user.email, user.name)
     return SessionOut(
@@ -70,6 +79,8 @@ async def login(payload: LoginIn, request: Request, session: DbSession) -> Sessi
 
     user = await service.authenticate(session, payload.email, payload.password)
     access, refresh, expires_in = await service.issue_session(session, user)
+    # The refresh token has to be durable before the client holds it.
+    await session.commit()
     return SessionOut(
         access_token=access,
         refresh_token=refresh,
@@ -92,6 +103,7 @@ async def oauth(
 
     user, is_new = await oauth_service.sign_in(session, provider, payload.identity_token)
     access, refresh, expires_in = await service.issue_session(session, user)
+    await session.commit()
     if is_new:
         # Arriving through Google is still arriving for the first time.
         background.add_task(service.send_welcome, user.email, user.name)
@@ -109,6 +121,10 @@ async def refresh_session(payload: RefreshIn, session: DbSession) -> SessionOut:
     user, access, refresh, expires_in = await service.rotate_refresh_token(
         session, payload.refresh_token
     )
+    # Rotation retires the old token and issues a new one. If that is not
+    # durable before the response, a client that retries immediately can find
+    # both tokens unusable.
+    await session.commit()
     return SessionOut(
         access_token=access,
         refresh_token=refresh,

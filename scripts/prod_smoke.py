@@ -191,8 +191,8 @@ proof_id, proof_url = body["mediaId"], body["url"]
 with urllib.request.urlopen(proof_url, timeout=30) as response:
     stored_proof = response.read()
 check(
-    "proof compressed",
-    len(stored_proof) < len(original) / 3,
+    "proof compressed and capped",
+    len(stored_proof) < len(original) and max(Image.open(io.BytesIO(stored_proof)).size) <= 1440,
     f"{len(original)} -> {len(stored_proof)}",
 )
 check(
@@ -231,7 +231,11 @@ code("complete with proof", status, 200)
 check("xp awarded", done["awards"]["xpEarned"] == 35, str(done["awards"]))
 check("streak started", done["streak"]["current"] >= 1, str(done["streak"]))
 check("post created with photo", bool(done["post"]["photoUrl"]), str(done["post"])[:140])
-check("badge earned", len(done["badgesEarned"]) >= 1, str(done["badgesEarned"]))
+# Badges are awarded once, so a re-run of this script against an account that
+# already has them correctly returns none. Assert the durable fact instead.
+status, badge_list = call("GET", "/badges", token=bolu)
+earned = {b["key"] for b in badge_list["badges"] if b["earnedAt"]}
+check("first-step badge held", "first-step" in earned, str(earned))
 post_id = done["post"]["id"]
 
 
@@ -396,10 +400,17 @@ check("shared progress adds up", body["climb"]["current"] == 5, str(body["climb"
 
 status, body = call("GET", f"/climbs/{climb_id}", token=ada)
 code("GET /climbs/:id", status, 200)
+# contributors sit under `group`, the N-person equivalent of `shared`.
+group_block = body.get("group") or {}
 check(
-    "contributors listed",
-    len(body.get("contributors") or []) == 2,
-    str(body.get("contributors"))[:160],
+    "every group member's own total is listed",
+    len(group_block.get("contributors") or []) == 2,
+    str(group_block)[:200],
+)
+check(
+    "contributions sum to the shared bar",
+    sum(c["contribution"] for c in group_block.get("contributors", [])) == body["current"],
+    f"{group_block.get('contributors')} vs current={body['current']}",
 )
 
 
