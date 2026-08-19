@@ -116,7 +116,19 @@ refresh-token reuse. Nothing there should ever return 500; the point of the
 edge half is that misuse produces a clean error instead of a stack trace.
 
 It is safe to re-run: it reuses the bolu account if it exists and creates a
-fresh throwaway friend each time.
+fresh throwaway friend each time. Those pile up, so clear them afterwards:
+
+```bash
+docker compose run --rm api python scripts/clean_production.py          # dry run
+docker compose run --rm api python scripts/clean_production.py --apply
+```
+
+That keeps the accounts in KEEP_HANDLES, the three editorial groups, the shop
+catalogue and the legal documents, and removes everything else — including the
+progress the tests generated on the real account, because leaving it would be
+inventing a history that never happened. It prints the storage paths it orphans;
+remove those with `gcloud storage rm`, since the container has no Google
+credentials.
 
 It has already earned its keep twice. It found a 500 on saving a re-uploaded
 avatar (duplicate content-addressed media rows), and a window where a

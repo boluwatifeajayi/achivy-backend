@@ -5,6 +5,9 @@
 
 Creates two accounts and exercises the main features the way a client would,
 then pushes on the edges: wrong owners, replays, malformed input, limits.
+
+Each run leaves a throwaway account and a group behind. Clear them with
+scripts/clean_production.py, which keeps the real account and the seed data.
 Anything that returns 500 is a bug — the point of the edge section is that
 misuse produces a clean error rather than a stack trace.
 """
