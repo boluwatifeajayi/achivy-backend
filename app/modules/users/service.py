@@ -92,13 +92,18 @@ async def _resolve_avatar(
         raise ValidationFailed("That image is not hosted here.", field="avatarUrl")
 
     result = await session.execute(
-        select(MediaObject).where(
+        select(MediaObject)
+        .where(
             MediaObject.url == url,
             MediaObject.owner_id == user.id,
             MediaObject.kind == "avatar",
         )
+        .order_by(MediaObject.created_at)
     )
-    media = result.scalar_one_or_none()
+    # first(), not scalar_one_or_none(): rows already written before the
+    # deduplication above can still be duplicated, and a 500 on save is a far
+    # worse outcome than picking the older of two identical records.
+    media = result.scalars().first()
     if media is None:
         raise ValidationFailed("That image was not found.", field="avatarUrl")
 
@@ -176,6 +181,19 @@ async def store_avatar(
     if processed.thumb:
         writes.append(storage.put(thumb_path, processed.thumb, processed.content_type))
     stored = (await asyncio.gather(*writes))[0]
+
+    # Content-addressed: the same bytes are the same object, so uploading a
+    # photo twice must return the existing record. Inserting a second row with
+    # an identical url used to make the lookup in _resolve_avatar ambiguous,
+    # and saving the avatar then failed with a 500.
+    existing = await session.execute(
+        select(MediaObject).where(
+            MediaObject.owner_id == user.id, MediaObject.path == stored.path
+        )
+    )
+    already = existing.scalars().first()
+    if already is not None:
+        return already
 
     media = MediaObject(
         owner_id=user.id,

@@ -283,3 +283,57 @@ def test_the_blurhash_still_describes_the_image_after_the_faster_decode():
 
     assert len(green) == 6 + (4 * 3 - 1) * 2
     assert green != blue, "different images must not share a blurhash"
+
+
+async def test_uploading_the_same_photo_twice_can_still_be_saved(client, registered):
+    """Paths are content-addressed, so identical bytes produce an identical
+    URL. Each upload used to insert another media row, and the lookup on save
+    then matched two records and raised — a 500 on PATCH /me."""
+    data = make_jpeg()
+    first = (await upload(client, registered["auth"], data)).json()
+    second = (await upload(client, registered["auth"], data)).json()
+    assert first["avatarUrl"] == second["avatarUrl"]
+
+    saved = await client.patch(
+        "/v1/me", json={"avatarUrl": second["avatarUrl"]}, headers=registered["auth"]
+    )
+
+    assert saved.status_code == 200
+    assert saved.json()["avatarUrl"] == second["avatarUrl"]
+
+
+async def test_re_uploading_does_not_accumulate_media_rows(client, registered, session):
+    from sqlalchemy import func, select
+
+    from app.modules.media.models import MediaObject
+
+    data = make_jpeg()
+    for _ in range(3):
+        await upload(client, registered["auth"], data)
+
+    count = await session.execute(
+        select(func.count())
+        .select_from(MediaObject)
+        .where(MediaObject.owner_id == registered["user"]["id"])
+    )
+    assert count.scalar() == 1, "the same bytes are one object"
+
+
+async def test_the_same_proof_photo_twice_is_one_record(client, registered, session):
+    from sqlalchemy import func, select
+
+    from app.modules.media.models import MediaObject
+
+    data = make_jpeg()
+    first = await client.post(
+        "/v1/media/proof", files={"file": ("p.jpg", data, "image/jpeg")}, headers=registered["auth"]
+    )
+    second = await client.post(
+        "/v1/media/proof", files={"file": ("p.jpg", data, "image/jpeg")}, headers=registered["auth"]
+    )
+
+    assert first.json()["mediaId"] == second.json()["mediaId"]
+    count = await session.execute(
+        select(func.count()).select_from(MediaObject).where(MediaObject.kind == "proof")
+    )
+    assert count.scalar() == 1

@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.storage import get_storage
@@ -45,6 +46,16 @@ async def store_proof(
     digest = hashlib.sha256(processed.data).hexdigest()[:16]
     path = f"proof/{user.id}/{digest}.jpg"
     stored = await get_storage().put(path, processed.data, processed.content_type)
+
+    # Same reasoning as avatars: identical bytes are one object.
+    existing = await session.execute(
+        select(MediaObject).where(
+            MediaObject.owner_id == user.id, MediaObject.path == stored.path
+        )
+    )
+    already = existing.scalars().first()
+    if already is not None:
+        return already
 
     media = MediaObject(
         owner_id=user.id,
