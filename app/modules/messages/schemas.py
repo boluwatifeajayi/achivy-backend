@@ -12,6 +12,8 @@ class ProofRefOut(Schema):
     title: str
     completed_at: dt.datetime | None = None
     xp: int = 0
+    photo_url: str | None = None
+    photo_blurhash: str | None = None
 
 
 class MessageOut(Schema):
@@ -66,7 +68,11 @@ class SendMessageIn(Schema):
 
 
 class OpenConversationIn(Schema):
-    user_id: str
+    # Exactly one of these — a direct thread with a person, or the shared
+    # thread for a group. New `group_id` path, not yet exercised by a test —
+    # see achivy-backend TASKS.md Phase 8/9.
+    user_id: str | None = None
+    group_id: str | None = None
 
 
 class MarkReadIn(Schema):

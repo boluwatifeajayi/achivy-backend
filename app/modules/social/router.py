@@ -41,6 +41,17 @@ async def suggested_users(
     return [UserOut.from_user(u, viewer=user) for u in found]
 
 
+@router.get("/users/following", response_model=list[UserOut])
+async def list_following(
+    user: CurrentUser, session: DbSession, limit: int = Query(100, ge=1, le=200)
+) -> list[UserOut]:
+    """People the viewer already follows. New endpoint, not yet exercised by
+    a test — see TASKS.md Phase 6.
+    """
+    found = await service.following(session, user, limit=limit)
+    return [UserOut.from_user(u, viewer=user) for u in found]
+
+
 @router.get("/users/requests", response_model=list[FollowRequestOut])
 async def list_follow_requests(user: CurrentUser, session: DbSession) -> list[FollowRequestOut]:
     """Pending requests on a private account.

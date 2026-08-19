@@ -12,6 +12,8 @@ from app.modules.climbs.schemas import (
     ClimbOut,
     ClimbSessionOut,
     CreateClimbIn,
+    GroupClimbOut,
+    GroupContributorOut,
     LogSessionIn,
     MilestoneOut,
     SharedClimbOut,
@@ -26,6 +28,7 @@ router = APIRouter(prefix="/climbs", tags=["climbs"])
 async def _out(session, climb, viewer, today) -> ClimbOut:
     built = await service.build_out(session, climb, viewer, today)
     shared = built["shared"]
+    group = built["group"]
     return ClimbOut(
         **{
             k: getattr(climb, k)
@@ -55,6 +58,21 @@ async def _out(session, climb, viewer, today) -> ClimbOut:
                 recent=shared["recent"],
             )
             if shared
+            else None
+        ),
+        group=(
+            GroupClimbOut(
+                group_id=group["group_id"],
+                group_name=group["group_name"],
+                contributors=[
+                    GroupContributorOut(
+                        user=UserOut.from_user(c["user"], viewer=viewer), contribution=c["contribution"]
+                    )
+                    for c in group["contributors"]
+                ],
+                recent=group["recent"],
+            )
+            if group
             else None
         ),
     )

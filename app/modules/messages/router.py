@@ -2,6 +2,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from app.core.config import settings
 from app.core.deps import CurrentUser, DbSession
+from app.core.errors import ValidationFailed
 from app.modules.messages import service
 from app.modules.messages.schemas import (
     ConversationOut,
@@ -68,8 +69,15 @@ async def list_conversations(user: CurrentUser, session: DbSession) -> list[Conv
 async def open_conversation(
     payload: OpenConversationIn, user: CurrentUser, session: DbSession
 ) -> ConversationOut:
-    """Opens or returns the existing direct thread — never a duplicate."""
-    conversation = await service.open_direct(session, user, payload.user_id)
+    """Body `{ userId }` opens or returns the existing direct thread; `{ groupId }`
+    opens or returns the group's shared thread. Never a duplicate either way.
+    """
+    if payload.group_id:
+        conversation = await service.open_group(session, user, payload.group_id)
+    elif payload.user_id:
+        conversation = await service.open_direct(session, user, payload.user_id)
+    else:
+        raise ValidationFailed("Provide a userId or a groupId.", field="userId")
     row = await service.participant_row(session, conversation.id, user.id)
     return await _conversation_out(session, conversation, user, row.unread_count if row else 0)
 

@@ -1,12 +1,13 @@
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 
 from app.core.deps import CurrentUser, DbSession
 from app.modules.feed.router import _post_out
 from app.modules.feed.schemas import FeedPage, FeedPostItem
 from app.modules.groups import service
 from app.modules.groups.schemas import (
+    CreateGroupIn,
     GroupOut,
     LeaderboardEntryOut,
     MembershipOut,
@@ -26,6 +27,7 @@ async def _group_out(session, group, user, *, detail: bool = False) -> GroupOut:
         icon_key=group.icon_key,
         member_count=group.member_count,
         joined=await service.is_member(session, group.id, user.id),
+        is_owner=group.owner_id == user.id,
         weekly_goal=WeeklyGoalOut(**goal) if goal else None,
         members=[
             UserOut.from_user(m, viewer=user)
@@ -47,9 +49,26 @@ async def list_groups(
     user: CurrentUser,
     session: DbSession,
     filter: Literal["mine", "discover"] = Query("mine"),
+    q: str | None = Query(None, max_length=60),
 ) -> list[GroupOut]:
-    groups = await service.list_groups(session, user, filter)
+    groups = await service.list_groups(session, user, filter, q)
     return [await _group_out(session, g, user) for g in groups]
+
+
+@router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)
+async def create_group(payload: CreateGroupIn, user: CurrentUser, session: DbSession) -> GroupOut:
+    """Anyone can start a group — public by default, so it shows up in
+    discover immediately. New endpoint, not yet exercised by a test; see
+    TASKS.md Phase 8.
+    """
+    group = await service.create(
+        session,
+        user,
+        name=payload.name,
+        description=payload.description,
+        icon_key=payload.icon_key,
+    )
+    return await _group_out(session, group, user)
 
 
 @router.get("/{group_id}", response_model=GroupOut)

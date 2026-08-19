@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Forbidden, NotFound
+from app.core.security import new_id
 from app.modules.groups.models import Group, GroupGoal, GroupMember
 from app.modules.tasks.models import TaskCompletion
 from app.modules.users.models import User
@@ -61,7 +62,9 @@ async def my_group_ids(session: AsyncSession, user_id: str) -> list[str]:
     return list(result.scalars())
 
 
-async def list_groups(session: AsyncSession, user: User, filter_: str) -> list[Group]:
+async def list_groups(
+    session: AsyncSession, user: User, filter_: str, q: str | None = None
+) -> list[Group]:
     mine = await my_group_ids(session, user.id)
 
     if filter_ == "mine":
@@ -70,9 +73,37 @@ async def list_groups(session: AsyncSession, user: User, filter_: str) -> list[G
         query = select(Group).where(Group.id.in_(mine))
     else:
         query = select(Group).where(Group.is_public.is_(True))
+        if q and q.strip():
+            pattern = f"%{q.strip().lower()}%"
+            query = query.where(
+                func.lower(Group.name).like(pattern) | func.lower(Group.description).like(pattern)
+            )
 
     result = await session.execute(query.order_by(Group.member_count.desc(), Group.name))
     return list(result.scalars())
+
+
+async def create(
+    session: AsyncSession, user: User, *, name: str, description: str | None, icon_key: str
+) -> Group:
+    """User-created groups are public by default — same as the editorial
+    ones — so they show up in discover for anyone to find and join. The
+    creator becomes its first member, with `role="owner"` marking who can
+    eventually manage it (no owner-only actions exist yet beyond that flag)."""
+    group = Group(
+        id=new_id(),
+        name=name.strip(),
+        description=description.strip() if description else None,
+        icon_key=icon_key,
+        member_count=1,
+        is_public=True,
+        owner_id=user.id,
+    )
+    session.add(group)
+    await session.flush()
+    session.add(GroupMember(group_id=group.id, user_id=user.id, role="owner"))
+    await session.flush()
+    return group
 
 
 async def weekly_goal(session: AsyncSession, group: Group) -> dict | None:

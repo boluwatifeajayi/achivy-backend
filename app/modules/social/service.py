@@ -291,6 +291,25 @@ async def suggested(session: AsyncSession, viewer: User, limit: int = 20) -> lis
     return [u for u in result.scalars() if u.id not in excluded][:limit]
 
 
+async def following(session: AsyncSession, viewer: User, limit: int = 100) -> list[User]:
+    """People the viewer already follows — for pickers (climb partner, task
+    share) that want a friend list up front instead of forcing a search.
+
+    New endpoint, not yet in API-CONTRACT.md. See TASKS.md: unverified.
+    """
+    ids = await following_ids(session, viewer.id)
+    if not ids:
+        return []
+    hidden = await blocked_ids(session, viewer.id)
+    result = await session.execute(
+        select(User)
+        .where(User.id.in_(ids), User.deleted_at.is_(None))
+        .order_by(User.name)
+        .limit(limit + len(hidden))
+    )
+    return [u for u in result.scalars() if u.id not in hidden][:limit]
+
+
 def hash_identifier(value: str) -> str:
     """Must match what the client computes; the salt ships in the app binary,
     so it is obfuscation rather than a secret."""

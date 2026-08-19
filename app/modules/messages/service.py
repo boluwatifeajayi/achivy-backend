@@ -82,6 +82,45 @@ async def open_direct(session: AsyncSession, viewer: User, other_id: str) -> Con
     return conversation
 
 
+async def open_group(session: AsyncSession, viewer: User, group_id: str) -> Conversation:
+    """Opens (or returns) a group's shared thread. The viewer must already be
+    a member of the group. Membership isn't eagerly synced onto the
+    conversation — a member gets added as a participant the first time *they*
+    open it, whether that's before or after the conversation itself first
+    got created by someone else. Leaving the group does not remove a
+    participant from the thread, so chat history survives a re-join.
+    """
+    from app.modules.groups.service import get_group, is_member
+
+    if not await is_member(session, group_id, viewer.id):
+        raise Forbidden("Join the group to chat with it.")
+
+    existing = await session.execute(select(Conversation).where(Conversation.group_id == group_id))
+    conversation = existing.scalar_one_or_none()
+
+    if conversation is None:
+        group = await get_group(session, group_id)
+        conversation = Conversation(
+            kind="group", group_id=group_id, title=group.name, icon_key=group.icon_key
+        )
+        session.add(conversation)
+        try:
+            await session.flush()
+        except IntegrityError:
+            # Two members opening the chat for the first time at once.
+            await session.rollback()
+            existing = await session.execute(
+                select(Conversation).where(Conversation.group_id == group_id)
+            )
+            conversation = existing.scalar_one()
+
+    if await participant_row(session, conversation.id, viewer.id) is None:
+        session.add(ConversationParticipant(conversation_id=conversation.id, user_id=viewer.id))
+        await session.flush()
+
+    return conversation
+
+
 async def participants_of(session: AsyncSession, conversation_id: str) -> list[User]:
     result = await session.execute(
         select(User)
@@ -252,6 +291,8 @@ async def history(
                 "title": task.title if task else (post.caption or "A completion"),
                 "completed_at": task.completed_at if task else post.created_at,
                 "xp": post.xp,
+                "photo_url": post.photo_url,
+                "photo_blurhash": post.photo_blurhash,
             }
 
     return {

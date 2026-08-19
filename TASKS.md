@@ -25,11 +25,11 @@ not `done` — that distinction is the whole point of the board.
 | 2 · Profile & settings | 12 | 0 | 0 | 0 | 12 |
 | 3 · Tasks / Today | 10 | 0 | 0 | 0 | 10 |
 | 4 · Proof & completion | 13 | 0 | 0 | 0 | 13 |
-| 5 · Climbs | 12 | 0 | 0 | 0 | 12 |
-| 6 · Social graph | 14 | 0 | 0 | 0 | 14 |
+| 5 · Climbs | 13 | 0 | 1 | 0 | 12 |
+| 6 · Social graph | 15 | 0 | 1 | 0 | 14 |
 | 7 · Feed & posts | 16 | 0 | 0 | 0 | 16 |
-| 8 · Groups | 9 | 0 | 0 | 0 | 9 |
-| 9 · Messages | 9 | 0 | 0 | 0 | 9 |
+| 8 · Groups | 11 | 0 | 2 | 0 | 9 |
+| 9 · Messages | 10 | 0 | 1 | 0 | 9 |
 | 10 · Notifications | 8 | 0 | 0 | 0 | 8 |
 | 11 · Streaks, XP & league | 10 | 0 | 0 | 0 | 10 |
 | 12 · Shop & badges | 8 | 0 | 0 | 0 | 8 |
@@ -40,7 +40,7 @@ not `done` — that distinction is the whole point of the board.
 | Deployment | 22 | 3 | 0 | 0 | 19 |
 | Contract gaps | 9 | 2 | 0 | 0 | 7 |
 | Blocking decisions | 8 | 0 | 0 | 0 | 8 |
-| **Total** | **222** | **6** | **5** | **0** | **211** |
+| **Total** | **227** | **6** | **10** | **0** | **211** |
 
 **Built and deployed.** https://achivy-api-649643871852.us-central1.run.app
 397 tests, push-to-main deploys, monitored. Runbook: [docs/operations.md](docs/operations.md).
@@ -178,6 +178,7 @@ The keystone. One transaction across six subsystems.
 | ✅ done | **Gap:** accept/decline a partner invitation | not in the contract — see gaps |
 | ✅ done | Task completion increments the linked climb | ties back to phase 4 |
 | ✅ done | Tests: shared climb `mine + theirs == current` | |
+| 🟡 wip | `visibility: "group"` — climb tied to a group, one shared bar for N members | new; `climbs.group_id` added, membership read live (no invite step), no test |
 
 ---
 
@@ -190,6 +191,7 @@ The keystone. One transaction across six subsystems.
 | ✅ done | `GET /users/:id` — profile + sharedTask + quietDays + streakAtRisk | |
 | ✅ done | `GET /users?q=` — excludes blocked, honours discoverability | |
 | ✅ done | `GET /users/suggested` — who-to-follow, no query needed | 13 tests; pending requests excluded; verified in production |
+| 🟡 wip | `GET /users/following` — the viewer's own follow list, for pickers | new; not in the contract yet, no test |
 | ✅ done | `POST /contacts/match` — hashed identifiers only, never persist unmatched | |
 | ✅ done | `POST /users/:id/follow` — private accounts return `status: requested` | |
 | ✅ done | `DELETE /users/:id/follow` | |
@@ -238,6 +240,8 @@ The keystone. One transaction across six subsystems.
 | ✅ done | `GET /groups/:id/feed` — members only, 403 otherwise | |
 | ✅ done | `GET /groups/:id/members` | referenced by the Group entity, never specified |
 | ✅ done | Tests: non-member gets 403 on the group feed | |
+| 🟡 wip | `POST /groups` — user-created groups, public by default | new; owner_id added to Group, no test |
+| 🟡 wip | `GET /groups?filter=discover&q=` — name/description search | new; not in the contract yet, no test |
 
 ---
 
@@ -254,6 +258,7 @@ The keystone. One transaction across six subsystems.
 | ✅ done | `POST /conversations/:id/read` | |
 | ✅ done | Poll-interval hint in responses | realtime stays off |
 | ✅ done | Tests: optimistic bubble replaced not duplicated (clientId echo) | |
+| 🟡 wip | `POST /conversations` with `{ groupId }` — opens a group's shared thread | new; `conversations.group_id` now unique, no test |
 
 ---
 

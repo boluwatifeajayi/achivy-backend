@@ -21,6 +21,11 @@ class Group(Base, TimestampMixin):
     # would make the list quadratic.
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_public: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Null for the editorial seed groups. SET NULL (not CASCADE) on delete —
+    # a user-created group outlives its creator's account, same as a post.
+    owner_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
 
 
 class GroupMember(Base, TimestampMixin):

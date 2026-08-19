@@ -8,7 +8,7 @@ from app.modules.tasks.enums import CategoryKey
 from app.modules.users.schemas import UserOut
 
 Measure = Literal["count", "milestones", "streak"]
-Visibility = Literal["friends", "partner", "private"]
+Visibility = Literal["friends", "partner", "private", "group"]
 
 
 class MilestoneOut(Schema):
@@ -33,6 +33,22 @@ class SharedClimbOut(Schema):
     recent: list[RecentLogOut] = []
 
 
+class GroupContributorOut(Schema):
+    user: UserOut
+    contribution: int
+
+
+class GroupClimbOut(Schema):
+    """The N-person equivalent of `shared` — one bar, every current group
+    member's own total against it. New, not yet in API-CONTRACT.md — see
+    achivy-backend TASKS.md Phase 5/8."""
+
+    group_id: str
+    group_name: str
+    contributors: list[GroupContributorOut] = []
+    recent: list[RecentLogOut] = []
+
+
 class ClimbOut(Schema):
     id: str
     title: str
@@ -48,6 +64,7 @@ class ClimbOut(Schema):
     weeks_left: int | None = None
     on_pace: Literal["ahead", "on pace", "behind"] | None = None
     shared: SharedClimbOut | None = None
+    group: GroupClimbOut | None = None
     milestones: list[MilestoneOut] = []
     watchers: list[UserOut] = []
     author: UserOut | None = None
@@ -67,6 +84,7 @@ class CreateClimbIn(Schema):
     unit: str = Field(default="sessions", max_length=30)
     visibility: Visibility = "friends"
     partner_user_id: str | None = None
+    group_id: str | None = None
     finish_by: dt.date | None = None
     milestones: list[MilestoneIn] = []
 

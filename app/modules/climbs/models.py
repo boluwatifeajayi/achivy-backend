@@ -42,6 +42,12 @@ class Climb(Base, TimestampMixin):
 
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Set only when visibility == "group". Membership is read live from
+    # group_members at request time (same as the group's own weekly goal),
+    # not copied into climb_partners — so who can contribute always matches
+    # who is currently in the group, with no separate invite/accept step.
+    group_id: Mapped[str | None] = mapped_column(String(60), index=True)
+
 
 class ClimbMilestone(Base, TimestampMixin):
     __tablename__ = "climb_milestones"

@@ -14,7 +14,9 @@ class Conversation(Base, TimestampMixin):
     kind: Mapped[str] = mapped_column(String(10), default="direct", nullable=False)
     title: Mapped[str | None] = mapped_column(String(80))
     icon_key: Mapped[str | None] = mapped_column(String(30))
-    group_id: Mapped[str | None] = mapped_column(String(60), index=True)
+    # Unique (like pair_key below) so two members opening a group's chat for
+    # the first time at once can't create two threads for the same group.
+    group_id: Mapped[str | None] = mapped_column(String(60), unique=True, index=True)
 
     # Denormalised so the inbox never joins to messages. The header's unread
     # dot reads this on every app open, so it has to be cheap.

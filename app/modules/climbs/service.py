@@ -4,7 +4,7 @@ import logging
 import math
 from datetime import date, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import utcnow
@@ -33,9 +33,16 @@ async def _partner_row(session: AsyncSession, climb_id: str) -> ClimbPartner | N
 async def participants(session: AsyncSession, climb: Climb) -> set[str]:
     """Who may see and log to this climb."""
     ids = {climb.owner_id}
-    partner = await _partner_row(session, climb.id)
-    if partner is not None and partner.status == "accepted":
-        ids.add(partner.user_id)
+    if climb.group_id:
+        # Read live, like the group's own weekly goal — whoever is in the
+        # group right now can contribute, no separate invite/accept step.
+        from app.modules.groups.service import member_ids
+
+        ids.update(await member_ids(session, climb.group_id))
+    else:
+        partner = await _partner_row(session, climb.id)
+        if partner is not None and partner.status == "accepted":
+            ids.add(partner.user_id)
     return ids
 
 
@@ -123,25 +130,47 @@ async def build_out(session: AsyncSession, climb: Climb, viewer: User, today: da
     )
 
     shared = None
-    partner_row = await _partner_row(session, climb.id)
-    if partner_row is not None:
-        partner_user = await session.get(User, partner_row.user_id)
-        other_id = climb.owner_id if viewer.id == partner_row.user_id else partner_row.user_id
-        shared = {
-            "partner": partner_user
-            if viewer.id != partner_row.user_id
-            else await session.get(User, climb.owner_id),
-            "mine": await contribution(session, climb.id, viewer.id),
-            "theirs": await contribution(session, climb.id, other_id),
-            "status": partner_row.status,
+    group_out = None
+    if climb.group_id:
+        from app.modules.groups.service import get_group, member_ids
+
+        group = await get_group(session, climb.group_id)
+        contributors = []
+        for member_id in await member_ids(session, climb.group_id):
+            member_user = await session.get(User, member_id)
+            if member_user is None:
+                continue
+            contributors.append(
+                {"user": member_user, "contribution": await contribution(session, climb.id, member_id)}
+            )
+        contributors.sort(key=lambda c: c["contribution"], reverse=True)
+        group_out = {
+            "group_id": climb.group_id,
+            "group_name": group.name,
+            "contributors": contributors,
             "recent": await recent_logs(session, climb.id),
         }
+    else:
+        partner_row = await _partner_row(session, climb.id)
+        if partner_row is not None:
+            partner_user = await session.get(User, partner_row.user_id)
+            other_id = climb.owner_id if viewer.id == partner_row.user_id else partner_row.user_id
+            shared = {
+                "partner": partner_user
+                if viewer.id != partner_row.user_id
+                else await session.get(User, climb.owner_id),
+                "mine": await contribution(session, climb.id, viewer.id),
+                "theirs": await contribution(session, climb.id, other_id),
+                "status": partner_row.status,
+                "recent": await recent_logs(session, climb.id),
+            }
 
     return {
         "climb": climb,
         "milestones": milestone_out,
         "watchers": watchers,
         "shared": shared,
+        "group": group_out,
         "weeks_left": weeks_left(climb.finish_by, today),
         "on_pace": pace(climb, today),
     }
@@ -181,6 +210,18 @@ async def create_climb(session: AsyncSession, user: User, data: dict) -> Climb:
     if data.get("visibility") == "partner" and not data.get("partner_user_id"):
         raise ValidationFailed("Choose someone to climb with.", field="partnerUserId")
 
+    group_id = data.get("group_id")
+    if data.get("visibility") == "group":
+        if not group_id:
+            raise ValidationFailed("Choose a group to climb with.", field="groupId")
+        from app.modules.groups.service import get_group, is_member
+
+        await get_group(session, group_id)  # 404s if it doesn't exist
+        if not await is_member(session, group_id, user.id):
+            raise ValidationFailed("Join the group first.", field="groupId")
+    else:
+        group_id = None
+
     climb = Climb(
         owner_id=user.id,
         title=data["title"].strip(),
@@ -191,6 +232,7 @@ async def create_climb(session: AsyncSession, user: User, data: dict) -> Climb:
         unit=data.get("unit", "sessions"),
         visibility=data.get("visibility", "friends"),
         finish_by=data.get("finish_by"),
+        group_id=group_id,
     )
     session.add(climb)
     await session.flush()
@@ -417,14 +459,20 @@ async def remove_watcher(session: AsyncSession, user: User, climb_id: str, user_
 
 async def list_climbs(session: AsyncSession, user: User, filter_: str) -> list[Climb]:
     if filter_ == "roped-in":
+        from app.modules.groups.service import my_group_ids
+
         partner_climbs = select(ClimbPartner.climb_id).where(
             ClimbPartner.user_id == user.id, ClimbPartner.status.in_(("invited", "accepted"))
         )
         owned_shared = select(ClimbPartner.climb_id)
-        query = select(Climb).where(
-            (Climb.id.in_(partner_climbs))
-            | ((Climb.owner_id == user.id) & (Climb.id.in_(owned_shared)))
-        )
+        my_groups = await my_group_ids(session, user.id)
+        conditions = [
+            Climb.id.in_(partner_climbs),
+            (Climb.owner_id == user.id) & (Climb.id.in_(owned_shared)),
+        ]
+        if my_groups:
+            conditions.append(Climb.group_id.in_(my_groups))
+        query = select(Climb).where(or_(*conditions))
     elif filter_ == "friends":
         from app.modules.social.service import following_ids
 
@@ -433,9 +481,11 @@ async def list_climbs(session: AsyncSession, user: User, filter_: str) -> list[C
             return []
         query = select(Climb).where(Climb.owner_id.in_(followed), Climb.visibility == "friends")
     else:
-        # "mine" excludes shared climbs.
+        # "mine" excludes anything shared — 1:1 partner or group.
         shared_ids = select(ClimbPartner.climb_id)
-        query = select(Climb).where(Climb.owner_id == user.id, Climb.id.not_in(shared_ids))
+        query = select(Climb).where(
+            Climb.owner_id == user.id, Climb.id.not_in(shared_ids), Climb.group_id.is_(None)
+        )
 
     result = await session.execute(query.order_by(Climb.created_at.desc()))
     return list(result.scalars())

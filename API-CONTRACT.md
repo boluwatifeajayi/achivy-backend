@@ -212,15 +212,16 @@ A long-running goal that tasks feed into.
 | `current` | integer | **required** |
 | `target` | integer | **required** |
 | `unit` | string | **required** `"runs"`, `"books"`, `"sessions"`. |
-| `visibility` | `"friends"` \| `"partner"` \| `"private"` | **required** |
+| `visibility` | `"friends"` \| `"partner"` \| `"private"` \| `"group"` | **required**. `"group"` is new, see below. |
 | `finishBy` | string \| null | Date only, `2026-10-12`. |
 | `weeksLeft` | integer \| null | Server-computed from `finishBy`. |
 | `onPace` | `"ahead"` \| `"on pace"` \| `"behind"` \| null | Server-computed. Client only renders it. |
 | `shared` | SharedClimb \| null | Present when `visibility` is `partner`. |
+| `group` | GroupClimb \| null | Present when `visibility` is `group`. New, not yet tested — see TASKS.md Phase 5. |
 | `milestones` | Milestone[] | Ordered. Exactly one may have `next: true`. |
 | `watchers` | User[] | People notified when you log or miss. |
 
-#### SharedClimb & Milestone
+#### SharedClimb, GroupClimb & Milestone
 
 ```jsonc
 SharedClimb {
@@ -230,6 +231,19 @@ SharedClimb {
   "recent": [
     { "userId": "u_theo", "name": "Theo", "note": "lunchtime session", "loggedAt": "2026-08-18T12:04:00Z" }
   ]
+}
+
+// The N-person equivalent of SharedClimb — one bar, everyone's own total
+// against it. Membership is read live from the group, so it always matches
+// who's currently in it; there's no separate invite/accept step like
+// SharedClimb's partner has.
+GroupClimb {
+  "groupId": "g_morning-club",
+  "groupName": "Morning Club",
+  "contributors": [
+    { "user": User, "contribution": 18 }   // sorted highest first; sum == current
+  ],
+  "recent": [ RecentLog ]
 }
 
 Milestone { "id": "m3", "label": "15k long run", "done": false, "next": true }
@@ -280,6 +294,7 @@ Group {
   "iconKey": "glass",
   "memberCount": 128,
   "joined": true,
+  "isOwner": false,              // true for a group you created — false for the editorial ones
   "weeklyGoal": { "done": 23, "target": 25, "label": "tasks before 9am" },
   "members": [ User ]           // first 8; full list via /groups/:id/members
 }
@@ -304,7 +319,9 @@ Message {
     "postId": "p_9f2",
     "title": "Run 5k before work",
     "completedAt": "2026-08-18T07:12:00Z",
-    "xp": 35
+    "xp": 35,
+    "photoUrl": "https://...",
+    "photoBlurhash": "L6PZfSi_..."
   }
 }
 ```
@@ -712,6 +729,7 @@ Full `Climb` including milestones, watchers and shared breakdown. `404` if priva
   "category": "fitness",
   "visibility": "partner",
   "partnerUserId": "u_theo",        // required when visibility is "partner"
+  "groupId": "g_morning-club",      // required when visibility is "group"
   "finishBy": "2026-10-12"
 }
 ```
@@ -719,6 +737,10 @@ Full `Climb` including milestones, watchers and shared breakdown. `404` if priva
 A partner climb creates an invitation, not a fait accompli — the climb exists immediately for the
 creator with `shared.theirs = 0`, and the partner gets a `climb_invite` notification. Their
 contributions only count once accepted.
+
+A group climb needs no invitation — the creator must already be a member of `groupId`, and every
+current member of that group can immediately log sessions against it. New, not yet tested — see
+TASKS.md Phase 5.
 
 ### `POST /climbs/:id/sessions`
 
@@ -871,7 +893,14 @@ search and leaderboards. `DELETE` to unblock.
 
 ### `GET /groups?filter=mine|discover`
 
-Group list with `joined` resolved for the viewer.
+Group list with `joined` resolved for the viewer. `?q=` (discover only) matches against name and
+description, case-insensitive substring. New param, not yet tested — see TASKS.md Phase 8.
+
+### `POST /groups`
+
+Body `{ name, description?, iconKey? }`. Creates a public group with the caller as its first
+member (`role: "owner"`) and returns the `Group`. New endpoint, not yet exercised by a test — see
+TASKS.md Phase 8.
 
 ### `GET /groups/:id`
 
@@ -913,7 +942,8 @@ rather than duplicated.
 ### `POST /conversations`
 
 Body `{ userId }` opens or returns the existing direct thread — idempotent, never creates a
-duplicate.
+duplicate. Body `{ groupId }` does the same for a group's shared thread — new, not yet tested, see
+TASKS.md Phase 9. Exactly one of the two fields.
 
 ### `POST /conversations/:id/read`
 
