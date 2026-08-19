@@ -80,6 +80,29 @@ roll back the database: a migration that needs undoing is a manual
 
 ---
 
+## Looking at the data
+
+```bash
+make db        # http://localhost:8081
+make db-stop
+```
+
+pgweb against the local database: browse tables, filter rows, run queries. It
+sits behind a compose profile, so a plain `docker compose up` does not start
+it, and this file never leaves a laptop.
+
+**For production, use Neon's own console** rather than pointing this at it.
+console.neon.tech has a table browser and SQL editor already, with the
+connection scoped to the account rather than a URL sitting in a container. If
+you ever do need pgweb against production, run it with `--readonly` — one
+mistyped DELETE in a GUI has no undo.
+
+```bash
+make psql      # a shell instead, against the local database
+```
+
+---
+
 ## Checking on it
 
 ```bash

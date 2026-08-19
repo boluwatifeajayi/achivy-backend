@@ -39,6 +39,18 @@ services:
       -backend memory
     ports: ["4443:4443"]
 
+  # Browse the local database. Behind a profile so it is not running unless
+  # you ask for it: `make db` starts it, and it never exists in production
+  # because this file never leaves a laptop.
+  pgweb:
+    image: sosedoff/pgweb:latest
+    profiles: ["tools"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["8081:8081"]
+    environment:
+      PGWEB_DATABASE_URL: postgres://achivy:achivy@postgres:5432/achivy?sslmode=disable
+
   api:
     build:
       context: .

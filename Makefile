@@ -51,6 +51,13 @@ check: ## Everything CI runs — do this before pushing
 seed: ## Seed editorial groups, shop items and legal docs (idempotent)
 	$(COMPOSE) run --rm api python -m app.seeds
 
+db: ## Browse the local database in a browser
+	$(COMPOSE) --profile tools up -d pgweb
+	@echo "http://localhost:8081"
+
+db-stop: ## Stop the database browser
+	$(COMPOSE) --profile tools stop pgweb
+
 psql: ## Open a psql shell
 	$(COMPOSE) exec postgres psql -U achivy -d achivy
 
@@ -81,4 +88,4 @@ deploy: ## Deploy to Cloud Run (needs gcloud auth)
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade seed check bench emails ws-check secret deploy psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade db db-stop seed check bench emails ws-check secret deploy psql smoke

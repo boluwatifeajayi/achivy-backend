@@ -31,6 +31,7 @@ make smoke   # curl /health
 | API | http://localhost:8080 |
 | Interactive docs | http://localhost:8080/docs |
 | Mail inbox | http://localhost:8025 |
+| Database browser | http://localhost:8081 — `make db` |
 
 `make help` lists everything else.
 
