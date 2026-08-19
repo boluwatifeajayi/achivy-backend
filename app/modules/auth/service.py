@@ -234,3 +234,16 @@ async def soft_delete_account(session: AsyncSession, user: User) -> datetime:
         )
     )
     return purge_at
+
+
+async def send_welcome(email: str, name: str) -> None:
+    """Fire-and-forget: a welcome email must never cost someone their signup.
+
+    Runs after the response, so the new user is not made to wait on SMTP, and
+    every failure is swallowed and logged. Someone who joined and got no email
+    still has an account; someone who got a 500 does not.
+    """
+    try:
+        await get_mailer().send(messages.welcome(to=email, name=name))
+    except Exception as exc:
+        log.warning("welcome email failed for %s: %s", email, exc)

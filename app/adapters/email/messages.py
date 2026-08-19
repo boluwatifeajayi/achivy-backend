@@ -137,3 +137,37 @@ def weekly_recap(*, to: str, name: str, recap: dict, streak: int) -> Email:
         text=text,
         html=html,
     )
+
+
+WELCOME_STEPS = [
+    {
+        "title": "Set one thing for tomorrow",
+        "body": "Not ten. One you will actually do, so day one ends with it ticked.",
+    },
+    {
+        "title": "Tick it off, with proof if it matters",
+        "body": "A photo turns a claim into a fact, and your streak starts counting.",
+    },
+    {
+        "title": "Bring someone with you",
+        "body": "Goals you tell people about get finished. That is most of the trick.",
+    },
+]
+
+
+def welcome(*, to: str, name: str) -> Email:
+    """Sent once, when the account is created.
+
+    Signed by a person, because the first message from a product is the one
+    that decides whether the rest get opened.
+    """
+    subject = "Welcome to Achivy"
+    html, text = render(
+        "welcome",
+        subject=subject,
+        preheader="Set one thing for tomorrow. That is the whole idea.",
+        first_name=first_name(name),
+        email=to,
+        steps=WELCOME_STEPS,
+    )
+    return Email(to=to, subject=subject, text=text, html=html)

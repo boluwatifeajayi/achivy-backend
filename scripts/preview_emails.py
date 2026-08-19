@@ -25,6 +25,7 @@ RECAP = {
 async def main() -> None:
     mailer = get_mailer()
 
+    await mailer.send(messages.welcome(to="maya@hey.com", name="Maya Okonjo"))
     await mailer.send(
         messages.password_reset(
             to="maya@hey.com",

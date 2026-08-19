@@ -4,13 +4,20 @@ import re
 
 
 def _token_from(outbox) -> str:
-    assert len(outbox) == 1, f"expected one email, got {len(outbox)}"
-    match = re.search(r"token=([\w\-\.]+)", outbox[0].text)
-    assert match, outbox[0].text
+    """Pick the reset mail out of the outbox.
+
+    Signing up now also sends a welcome, so "the only message" is no longer a
+    safe assumption — find the one this test is about.
+    """
+    resets = [e for e in outbox if "Reset" in e.subject]
+    assert len(resets) == 1, f"expected one reset email, got {[e.subject for e in outbox]}"
+    match = re.search(r"token=([\w\-\.]+)", resets[0].text)
+    assert match, resets[0].text
     return match.group(1)
 
 
 async def test_forgot_password_sends_a_link(client, registered, outbox):
+    outbox.clear()  # the signup in the fixture already sent a welcome
     response = await client.post("/v1/auth/password/forgot", json={"email": registered["email"]})
 
     assert response.status_code == 204
@@ -21,6 +28,7 @@ async def test_forgot_password_sends_a_link(client, registered, outbox):
 
 async def test_forgot_password_is_silent_about_unknown_addresses(client, outbox):
     """204 either way. Anything else leaks who has an account."""
+    outbox.clear()
     response = await client.post("/v1/auth/password/forgot", json={"email": "ghost@hey.com"})
 
     assert response.status_code == 204

@@ -1,0 +1,49 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<h1 class="text" style="margin:0 0 14px;font-size:23px;line-height:30px;font-weight:700;letter-spacing:-0.3px;color:#14131a;">
+  Welcome to Achivy, {{ first_name }}
+</h1>
+<p class="text" style="margin:0 0 24px;font-size:15px;line-height:24px;color:#3d3b45;">
+  I'm Bolu, I built this. Achivy is for the things you keep meaning to do and
+  never quite finish &mdash; the run, the book, the early start. You set them,
+  you tick them off, and your friends see you doing it.
+</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;">
+  {% for step in steps %}
+  <tr>
+    <td width="34" valign="top" style="padding:0 0 16px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td width="24" height="24" align="center" valign="middle"
+              style="width:24px;height:24px;background-color:#e8effd;border-radius:12px;
+                     font-size:12px;line-height:24px;font-weight:700;color:#2f6bed;">
+            {{ loop.index }}
+          </td>
+        </tr>
+      </table>
+    </td>
+    <td valign="top" style="padding:0 0 16px;">
+      <p class="text" style="margin:0 0 2px;font-size:15px;line-height:22px;font-weight:600;color:#14131a;">
+        {{ step.title }}
+      </p>
+      <p class="muted" style="margin:0;font-size:14px;line-height:21px;color:#77747f;">
+        {{ step.body }}
+      </p>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+
+{% with url=app_url, label="Add your first task" %}{% include "_button.html.j2" %}{% endwith %}
+
+<hr class="rule" style="border:none;border-top:1px solid #e5e3ea;margin:0 0 20px;">
+
+<p class="text" style="margin:0 0 4px;font-size:15px;line-height:24px;color:#3d3b45;">
+  If something breaks or feels wrong, reply to this &mdash; it comes straight to me.
+</p>
+<p class="text" style="margin:0;font-size:15px;line-height:24px;color:#3d3b45;">
+  &mdash; Bolu
+</p>
+{% endblock %}
+{% block footer %}You are receiving this because you just created an Achivy account with {{ email }}.{% endblock %}

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response, status
 
 from app.core.deps import CurrentUser, DbSession, client_ip, get_user_by_handle, rate_limit
 from app.core.errors import ValidationFailed
@@ -22,7 +22,7 @@ account_router = APIRouter(tags=["account"])
 
 
 @router.post("/signup", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
-async def signup(payload: SignupIn, session: DbSession) -> SessionOut:
+async def signup(payload: SignupIn, session: DbSession, background: BackgroundTasks) -> SessionOut:
     """Signup is a three-step wizard client-side but a single request, so a
     partial account never exists."""
     user = await service.create_user(
@@ -33,6 +33,8 @@ async def signup(payload: SignupIn, session: DbSession) -> SessionOut:
         password=payload.password,
     )
     access, refresh, expires_in = await service.issue_session(session, user)
+    # After the response, so nobody waits on SMTP to finish signing up.
+    background.add_task(service.send_welcome, user.email, user.name)
     return SessionOut(
         access_token=access,
         refresh_token=refresh,
@@ -77,7 +79,9 @@ async def login(payload: LoginIn, request: Request, session: DbSession) -> Sessi
 
 
 @router.post("/oauth/{provider}", response_model=SessionOut)
-async def oauth(provider: str, payload: OAuthIn, session: DbSession) -> SessionOut:
+async def oauth(
+    provider: str, payload: OAuthIn, session: DbSession, background: BackgroundTasks
+) -> SessionOut:
     """Apple / Google native sign-in.
 
     Written but not yet exercised: verification needs the provider client IDs,
@@ -88,6 +92,9 @@ async def oauth(provider: str, payload: OAuthIn, session: DbSession) -> SessionO
 
     user, is_new = await oauth_service.sign_in(session, provider, payload.identity_token)
     access, refresh, expires_in = await service.issue_session(session, user)
+    if is_new:
+        # Arriving through Google is still arriving for the first time.
+        background.add_task(service.send_welcome, user.email, user.name)
     return SessionOut(
         access_token=access,
         refresh_token=refresh,

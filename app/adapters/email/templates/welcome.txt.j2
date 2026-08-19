@@ -1,0 +1,17 @@
+Welcome to Achivy, {{ first_name }}
+
+I'm Bolu, I built this. Achivy is for the things you keep meaning to do and
+never quite finish - the run, the book, the early start. You set them, you tick
+them off, and your friends see you doing it.
+
+{% for step in steps %}{{ loop.index }}. {{ step.title }}
+   {{ step.body }}
+{% endfor %}
+Add your first task: {{ app_url }}
+
+If something breaks or feels wrong, reply to this - it comes straight to me.
+
+- Bolu
+
+--
+Achivy

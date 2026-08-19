@@ -215,6 +215,7 @@ async def test_deleting_an_account_sends_the_confirmation(client, registered, ou
     """Destructive and irreversible after the window, so it is confirmed in
     writing — and that mail is how someone learns their account was deleted by
     a person who should not have had access."""
+    outbox.clear()  # the signup in the fixture already sent a welcome
     await client.delete("/v1/account", headers=registered["auth"])
 
     assert len(outbox) == 1
@@ -259,8 +260,115 @@ async def test_the_recap_job_emails_only_people_who_want_it(client, registered, 
 
 
 async def test_the_reset_email_now_has_an_html_part(client, registered, outbox):
+    outbox.clear()
     await client.post("/v1/auth/password/forgot", json={"email": "maya@hey.com"})
 
     assert len(outbox) == 1
     assert outbox[0].html, "the reset mail used to be text-only"
     assert "Choose a new password" in outbox[0].html
+
+
+# --- welcome ---------------------------------------------------------------
+
+
+def test_the_welcome_email_is_signed_by_a_person():
+    """The first message from a product decides whether the rest get opened."""
+    email = messages.welcome(to="maya@hey.com", name="Maya Okonjo")
+
+    assert email.subject == "Welcome to Achivy"
+    assert "Welcome to Achivy, Maya" in email.html
+    assert "Bolu" in email.html
+    assert "Bolu" in email.text
+
+
+def test_the_welcome_email_explains_what_the_app_is_for():
+    email = messages.welcome(to="maya@hey.com", name="Maya Okonjo")
+
+    for step in messages.WELCOME_STEPS:
+        assert step["title"] in email.html
+        assert step["title"] in email.text
+
+
+def test_the_welcome_email_has_one_call_to_action():
+    email = messages.welcome(to="maya@hey.com", name="Maya Okonjo")
+
+    assert email.html.count("Add your first task") <= 2  # anchor plus the VML twin
+    assert "achivy://open" in email.text
+
+
+async def test_signing_up_sends_a_welcome(client, signup_payload, outbox):
+    await client.post("/v1/auth/signup", json=signup_payload())
+
+    assert [e.subject for e in outbox] == ["Welcome to Achivy"]
+    assert outbox[0].to == "maya@hey.com"
+
+
+async def test_signing_up_twice_only_welcomes_once(client, signup_payload, outbox):
+    await client.post("/v1/auth/signup", json=signup_payload())
+    second = await client.post("/v1/auth/signup", json=signup_payload())
+
+    assert second.status_code == 409
+    assert len(outbox) == 1
+
+
+async def test_logging_in_does_not_send_a_welcome(client, registered, outbox):
+    outbox.clear()
+
+    await client.post(
+        "/v1/auth/login",
+        json={"email": registered["email"], "password": registered["password"]},
+    )
+
+    assert outbox == []
+
+
+async def test_a_failing_mailer_does_not_break_signup(client, signup_payload, monkeypatch):
+    """Someone who joined and got no email still has an account. Someone who
+    got a 500 does not."""
+    from app.adapters.email import get_mailer
+
+    async def explode(email):
+        raise ConnectionRefusedError("smtp is down")
+
+    monkeypatch.setattr(get_mailer(), "send", explode)
+
+    response = await client.post("/v1/auth/signup", json=signup_payload())
+
+    assert response.status_code == 201
+    assert response.json()["accessToken"]
+
+
+async def test_a_first_time_google_user_is_welcomed(client, monkeypatch, outbox):
+    """Arriving through Google is still arriving for the first time."""
+    from app.core import config
+    from app.modules.auth import oauth
+
+    monkeypatch.setattr(config.settings, "google_oauth_web_client_id", "test-web")
+    monkeypatch.setattr(
+        oauth,
+        "verify_identity_token",
+        lambda provider, token: {"sub": "g-new", "email": "new@gmail.com", "name": "New Person"},
+    )
+
+    body = (await client.post("/v1/auth/oauth/google", json={"identityToken": "x"})).json()
+
+    assert body["isNewUser"] is True
+    assert [e.subject for e in outbox] == ["Welcome to Achivy"]
+
+
+async def test_a_returning_google_user_is_not_welcomed_again(client, monkeypatch, outbox):
+    from app.core import config
+    from app.modules.auth import oauth
+
+    monkeypatch.setattr(config.settings, "google_oauth_web_client_id", "test-web")
+    monkeypatch.setattr(
+        oauth,
+        "verify_identity_token",
+        lambda provider, token: {"sub": "g-old", "email": "old@gmail.com", "name": "Old Person"},
+    )
+    await client.post("/v1/auth/oauth/google", json={"identityToken": "x"})
+    outbox.clear()
+
+    await client.post("/v1/auth/oauth/google", json={"identityToken": "x"})
+
+    assert outbox == []
