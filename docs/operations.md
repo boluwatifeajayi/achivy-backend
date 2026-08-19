@@ -103,6 +103,29 @@ make psql      # a shell instead, against the local database
 
 ---
 
+## Checking the whole thing works
+
+```bash
+make prod-smoke
+```
+
+166 assertions against the deployed service: two accounts, every main feature,
+then the edges — wrong owners, replays, oversized and mistyped uploads,
+malformed cursors, injection-shaped search strings, rate limits, blocking,
+refresh-token reuse. Nothing there should ever return 500; the point of the
+edge half is that misuse produces a clean error instead of a stack trace.
+
+It is safe to re-run: it reuses the bolu account if it exists and creates a
+fresh throwaway friend each time.
+
+It has already earned its keep twice. It found a 500 on saving a re-uploaded
+avatar (duplicate content-addressed media rows), and a window where a
+just-issued signup token was rejected because the commit was queued behind the
+welcome email's SMTP call. Neither was reachable from the unit suite, which
+overrides the session dependency and never sends real mail.
+
+---
+
 ## Checking on it
 
 ```bash

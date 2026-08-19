@@ -85,7 +85,10 @@ secret: ## Push .env.production to Secret Manager AND force a new revision
 deploy: ## Deploy to Cloud Run (needs gcloud auth)
 	./scripts/deploy.sh
 
+prod-smoke: ## Run the end-to-end check against the deployed service
+	$(COMPOSE) run --rm --no-deps api python scripts/prod_smoke.py
+
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health
 
-.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade db db-stop seed check bench emails ws-check secret deploy psql smoke
+.PHONY: help up down reset logs sh test test-v lint fmt migrate revision downgrade db db-stop seed check bench prod-smoke emails ws-check secret deploy psql smoke

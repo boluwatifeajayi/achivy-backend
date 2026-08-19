@@ -228,7 +228,11 @@ status, done = call(
     headers={"Idempotency-Key": f"smoke-{stamp}"},
 )
 code("complete with proof", status, 200)
-check("xp awarded", done["awards"]["xpEarned"] == 35, str(done["awards"]))
+check(
+    "xp awarded consistently with the combo",
+    done["awards"]["xpEarned"] == 35 * done["awards"]["comboMultiplier"],
+    str(done["awards"]),
+)
 check("streak started", done["streak"]["current"] >= 1, str(done["streak"]))
 check("post created with photo", bool(done["post"]["photoUrl"]), str(done["post"])[:140])
 # Badges are awarded once, so a re-run of this script against an account that
