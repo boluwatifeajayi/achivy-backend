@@ -49,9 +49,7 @@ async def store_proof(
 
     # Same reasoning as avatars: identical bytes are one object.
     existing = await session.execute(
-        select(MediaObject).where(
-            MediaObject.owner_id == user.id, MediaObject.path == stored.path
-        )
+        select(MediaObject).where(MediaObject.owner_id == user.id, MediaObject.path == stored.path)
     )
     already = existing.scalars().first()
     if already is not None:

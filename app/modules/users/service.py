@@ -187,9 +187,7 @@ async def store_avatar(
     # an identical url used to make the lookup in _resolve_avatar ambiguous,
     # and saving the avatar then failed with a 500.
     existing = await session.execute(
-        select(MediaObject).where(
-            MediaObject.owner_id == user.id, MediaObject.path == stored.path
-        )
+        select(MediaObject).where(MediaObject.owner_id == user.id, MediaObject.path == stored.path)
     )
     already = existing.scalars().first()
     if already is not None:
