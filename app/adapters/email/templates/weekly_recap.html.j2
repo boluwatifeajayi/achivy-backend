@@ -36,7 +36,8 @@
    which valign alone does not do once Outlook is involved. A track behind the
    bar gives the chart a floor, so a quiet day reads as a short bar rather than
    a stray dash. #}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+       style="margin:0 0 {{ 26 if most_cheered else 0 }}px;">
   <tr>
     {% for day in days %}
     <td width="14.28%" valign="bottom" style="padding:0 3px;">
@@ -75,7 +76,7 @@
 {% endif %}
 
 {% if most_cheered %}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
   <tr>
     <td class="tile" style="background-color:#f7f6f9;border-radius:10px;padding:16px 20px;">
       <p class="muted" style="margin:0 0 4px;font-size:12px;line-height:18px;color:#77747f;">Most cheered</p>
@@ -90,6 +91,5 @@
 </table>
 {% endif %}
 
-{% with url=app_url, label="Open Achivy", last=True %}{% include "_button.html.j2" %}{% endwith %}
 {% endblock %}
 {% block footer %}You are receiving your weekly recap. Turn it off in notification settings.{% endblock %}

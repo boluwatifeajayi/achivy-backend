@@ -86,13 +86,15 @@ def test_a_preview_line_is_set(email):
     assert "display:none" in email.html
 
 
-def test_reset_email_carries_the_link_twice():
-    """Once as a button, once as copyable text, because buttons fail."""
+def test_reset_email_carries_the_link_as_copyable_text():
+    """No button: the app cannot open a link yet, and a button that does
+    nothing is worse than a link someone can copy. The URL itself stays,
+    because it carries the token — it is the mechanism, not decoration."""
     email = messages.password_reset(
         to="maya@hey.com", name="Maya Okonjo", reset_url="achivy://reset?token=abc123"
     )
 
-    assert email.html.count("achivy://reset?token=abc123") >= 2
+    assert "achivy://reset?token=abc123" in email.html
     assert "achivy://reset?token=abc123" in email.text
 
 
@@ -289,11 +291,13 @@ def test_the_welcome_email_explains_what_the_app_is_for():
         assert step["title"] in email.text
 
 
-def test_the_welcome_email_has_one_call_to_action():
-    email = messages.welcome(to="maya@hey.com", name="Maya Okonjo")
-
-    assert email.html.count("Add your first task") <= 2  # anchor plus the VML twin
-    assert "achivy://open" in email.text
+def test_no_email_offers_a_button_that_cannot_work():
+    """Deep links are not handled by the app yet. A call to action that does
+    nothing when tapped is worse than no call to action."""
+    for email in all_emails() + [messages.welcome(to="m@hey.com", name="Maya")]:
+        assert "achivy://open" not in email.html, email.subject
+        assert "achivy://open" not in email.text, email.subject
+        assert "v:roundrect" not in email.html, f"{email.subject} still has a VML button"
 
 
 async def test_signing_up_sends_a_welcome(client, signup_payload, outbox):
@@ -372,3 +376,11 @@ async def test_a_returning_google_user_is_not_welcomed_again(client, monkeypatch
     await client.post("/v1/auth/oauth/google", json={"identityToken": "x"})
 
     assert outbox == []
+
+
+def test_no_email_refers_to_a_button_it_does_not_have():
+    """Copy and layout have to agree: "tap the button" with no button is worse
+    than either alone."""
+    for email in all_emails() + [messages.welcome(to="m@hey.com", name="Maya")]:
+        assert "the button" not in email.html.lower(), email.subject
+        assert "the button" not in email.text.lower(), email.subject
