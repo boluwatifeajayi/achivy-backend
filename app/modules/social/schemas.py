@@ -25,6 +25,8 @@ class ProfileOut(Schema):
     quiet_days: int | None = None
     streak_at_risk: bool = False
     recent_proof: list[ProofThumbOut] = []
+    follower_count: int = 0
+    following_count: int = 0
 
 
 class FollowOut(Schema):

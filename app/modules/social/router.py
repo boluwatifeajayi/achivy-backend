@@ -48,7 +48,25 @@ async def list_following(
     """People the viewer already follows. New endpoint, not yet exercised by
     a test — see TASKS.md Phase 6.
     """
-    found = await service.following(session, user, limit=limit)
+    found = await service.following(session, user.id, limit=limit)
+    return [UserOut.from_user(u, viewer=user) for u in found]
+
+
+@router.get("/users/{user_id}/followers", response_model=list[UserOut])
+async def list_followers(
+    user_id: str, user: CurrentUser, session: DbSession, limit: int = Query(50, ge=1, le=100)
+) -> list[UserOut]:
+    """People who follow this user — profile-implied, TASKS.md line 427."""
+    found = await service.followers(session, user_id, limit=limit)
+    return [UserOut.from_user(u, viewer=user) for u in found]
+
+
+@router.get("/users/{user_id}/following", response_model=list[UserOut])
+async def list_following_of(
+    user_id: str, user: CurrentUser, session: DbSession, limit: int = Query(100, ge=1, le=200)
+) -> list[UserOut]:
+    """People this user follows — profile-implied, TASKS.md line 427."""
+    found = await service.following(session, user_id, limit=limit)
     return [UserOut.from_user(u, viewer=user) for u in found]
 
 
@@ -77,6 +95,8 @@ async def get_profile(user_id: str, user: CurrentUser, session: DbSession) -> Pr
         quiet_days=profile["quiet_days"],
         streak_at_risk=profile["streak_at_risk"],
         recent_proof=profile["recent_proof"],
+        follower_count=profile["follower_count"],
+        following_count=profile["following_count"],
     )
 
 

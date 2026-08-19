@@ -205,6 +205,25 @@ async def follower_count(session: AsyncSession, user_id: str) -> int:
     return int(result.scalar() or 0)
 
 
+async def following_count(session: AsyncSession, user_id: str) -> int:
+    result = await session.execute(
+        select(func.count()).select_from(Follow).where(Follow.follower_id == user_id)
+    )
+    return int(result.scalar() or 0)
+
+
+async def followers(session: AsyncSession, target_id: str, limit: int = 50) -> list[User]:
+    hidden = await blocked_ids(session, target_id)
+    result = await session.execute(
+        select(User)
+        .join(Follow, Follow.follower_id == User.id)
+        .where(Follow.followee_id == target_id, User.deleted_at.is_(None))
+        .order_by(Follow.created_at)
+        .limit(limit + len(hidden))
+    )
+    return [u for u in result.scalars() if u.id not in hidden][:limit]
+
+
 async def block(session: AsyncSession, viewer: User, target_id: str) -> None:
     if target_id == viewer.id:
         raise ValidationFailed("You cannot block yourself.")
@@ -291,16 +310,17 @@ async def suggested(session: AsyncSession, viewer: User, limit: int = 20) -> lis
     return [u for u in result.scalars() if u.id not in excluded][:limit]
 
 
-async def following(session: AsyncSession, viewer: User, limit: int = 100) -> list[User]:
-    """People the viewer already follows — for pickers (climb partner, task
-    share) that want a friend list up front instead of forcing a search.
+async def following(session: AsyncSession, user_id: str, limit: int = 100) -> list[User]:
+    """People this user follows — for pickers (climb partner, task share)
+    that want a friend list up front instead of forcing a search, and for the
+    following list on any profile.
 
     New endpoint, not yet in API-CONTRACT.md. See TASKS.md: unverified.
     """
-    ids = await following_ids(session, viewer.id)
+    ids = await following_ids(session, user_id)
     if not ids:
         return []
-    hidden = await blocked_ids(session, viewer.id)
+    hidden = await blocked_ids(session, user_id)
     result = await session.execute(
         select(User)
         .where(User.id.in_(ids), User.deleted_at.is_(None))
@@ -434,6 +454,8 @@ async def profile(session: AsyncSession, viewer: User, target_id: str) -> dict:
         # with nothing done.
         "streak_at_risk": bool(target.streak > 0 and (quiet_days or 0) >= 1),
         "recent_proof": recent_proof,
+        "follower_count": await follower_count(session, target_id),
+        "following_count": await following_count(session, target_id),
     }
 
 

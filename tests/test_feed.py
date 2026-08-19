@@ -284,13 +284,35 @@ async def test_reporting_a_post(client, registered, theo):
     assert response.status_code == 204
 
 
-async def test_everyone_scope_only_shows_public_posts(client, registered, theo):
-    await post_something(client, theo["auth"], title="private-ish", audience="friends")
-    await post_something(client, theo["auth"], title="public", audience="everyone")
+async def test_everyone_scope_shows_all_completions_regardless_of_audience(
+    client, registered, theo
+):
+    """ "Everyone" is a public feed of every completion app-wide, not an
+    opt-in audience the client never lets anyone set — see
+    achivy-backend/TASKS.md and the feed module's `feed()` docstring."""
+    await post_something(client, theo["auth"], title="default audience")
+    await post_something(client, theo["auth"], title="explicit public", audience="everyone")
 
     page = (await client.get("/v1/feed?scope=everyone", headers=registered["auth"])).json()
 
-    assert [i["post"]["caption"] for i in page["data"]] == ["public done"]
+    captions = {i["post"]["caption"] for i in page["data"]}
+    assert captions == {"default audience done", "explicit public done"}
+
+
+async def test_everyone_scope_still_hides_blocked_authors(client, registered, theo):
+    await post_something(client, theo["auth"], title="Theo swim")
+    assert (
+        len(
+            (await client.get("/v1/feed?scope=everyone", headers=registered["auth"])).json()["data"]
+        )
+        == 1
+    )
+
+    await client.post(f"/v1/users/{theo['user']['id']}/block", headers=registered["auth"])
+
+    assert (await client.get("/v1/feed?scope=everyone", headers=registered["auth"])).json()[
+        "data"
+    ] == []
 
 
 async def test_groups_scope_is_empty_until_groups_exist(client, registered):

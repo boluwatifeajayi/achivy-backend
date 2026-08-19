@@ -132,6 +132,8 @@ class MeOut(Schema):
     stats: MeStats
     climbs_in_progress: ClimbsInProgress
     group_count: int
+    follower_count: int
+    following_count: int
 
 
 # --------------------------------------------------------------------------

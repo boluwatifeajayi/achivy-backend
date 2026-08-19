@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,7 +55,10 @@ async def feed(
             return {"data": [], "next_cursor": None}
         author_filter = Post.author_id.in_(set(authors))
     else:
-        author_filter = Post.audience == "everyone"
+        # "Everyone" is a public feed of all completions, not an opt-in
+        # audience flag — nothing in the client ever sets Post.audience, so
+        # gating on it here left this scope permanently empty.
+        author_filter = true()
 
     conditions = [Post.deleted_at.is_(None), author_filter]
     if hidden:

@@ -51,6 +51,8 @@ async def profile_summary(session: AsyncSession, user: User) -> dict:
     Climbs and groups land in phases 5 and 8; until then these are honestly
     zero rather than invented.
     """
+    from app.modules.social import service as social_service
+
     return {
         "stats": {
             "goals_completed": user.goals_completed,
@@ -61,6 +63,8 @@ async def profile_summary(session: AsyncSession, user: User) -> dict:
         },
         "climbs_in_progress": {"count": 0, "titles": []},
         "group_count": 0,
+        "follower_count": await social_service.follower_count(session, user.id),
+        "following_count": await social_service.following_count(session, user.id),
     }
 
 
