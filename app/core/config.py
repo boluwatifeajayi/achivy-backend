@@ -69,7 +69,10 @@ class Settings(BaseSettings):
     avatar_thumb_px: int = 128
     proof_max_edge_px: int = 1440
     proof_jpeg_quality: int = 80
-    proof_retention_days: int = 90
+    # Proof photos are visible for two months. The bucket lifecycle rule
+    # deletes the objects a couple of days later — see LIFECYCLE_GRACE_DAYS —
+    # so the reference is always gone before the file is.
+    proof_retention_days: int = 60
     # Uploaded-but-never-saved media is swept after this. A GCS lifecycle
     # rule on tmp/ is the backstop if the job stops running.
     media_orphan_sweep_minutes: int = 60

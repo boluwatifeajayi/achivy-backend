@@ -220,6 +220,29 @@ Uploads are capped, stripped of EXIF, downscaled and re-encoded before storage.
 | Stored | long edge 1440, q80 | 512 square, plus a 128 thumbnail |
 | Typical | a 12MP photo lands at 25–65KB | ~4KB |
 | Time | ~120ms | ~70ms |
+| Retention | **60 days**, then the photo disappears | kept while it is the avatar |
+
+### How proof photos expire
+
+Two months, enforced in two places and deliberately in this order:
+
+| Day | What happens |
+|---|---|
+| 60 | The daily job clears `photoUrl` and `photoBlurhash`. The post survives — caption, XP, likes, streak byline — it just renders as the text-only completion row. |
+| 62 | The bucket lifecycle rule deletes the object. |
+
+The gap matters. GCS applies a lifecycle rule asynchronously and may act up to a
+day after the condition is met, so if both used day 60 a sweep could delete the
+file while posts still pointed at it, and the feed would show broken images.
+Clearing the reference first means the worst case is a photo that is already
+hidden lingering in storage for two more days.
+
+`deploy.sh` derives the bucket age from `PROOF_RETENTION_DAYS + 2`, so changing
+the retention in one place moves both. Changing only the env var, without
+redeploying, would leave the bucket on its old schedule.
+
+Avatars have no expiry: an avatar is current until it is replaced, and each
+upload is content-addressed so replacing one writes a new object.
 
 That timing is worth protecting. Two things make it fast and both are easy to
 undo by accident:

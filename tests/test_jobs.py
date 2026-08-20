@@ -282,3 +282,70 @@ async def test_jobs_are_safe_to_run_twice(client):
 
     assert first["jobs"].keys() == second["jobs"].keys()
     assert all("error" not in r for r in second["jobs"].values())
+
+
+async def test_proof_photos_are_hidden_after_two_months(client, registered, session):
+    """The boundary, from both sides: a post just inside the window keeps its
+    photo, one just outside loses it."""
+    from app.core.config import settings
+    from app.modules.feed.models import Post
+
+    assert settings.proof_retention_days == 60, "two months is the promise to the user"
+
+    def make(days_old: int) -> Post:
+        post = Post(
+            author_id=registered["user"]["id"],
+            category="fitness",
+            photo_url=f"https://storage.googleapis.com/achivy-media-prod/proof/x/{days_old}.jpg",
+            photo_blurhash="LEHV6nWB",
+            author_streak=1,
+            xp=35,
+        )
+        session.add(post)
+        return post
+
+    inside = make(59)
+    outside = make(61)
+    await session.flush()
+    inside.created_at = datetime.now(UTC) - timedelta(days=59)
+    outside.created_at = datetime.now(UTC) - timedelta(days=61)
+    await session.commit()
+
+    body = (await client.post("/v1/internal/jobs/tick?scope=daily", headers=JOB_HEADERS)).json()
+
+    assert body["jobs"]["proof-retention"]["cleared"] == 1
+    await session.refresh(inside)
+    await session.refresh(outside)
+    assert inside.photo_url is not None, "still inside the two months"
+    assert outside.photo_url is None
+    assert outside.photo_blurhash is None, "the placeholder must go with the photo"
+
+
+async def test_clearing_a_photo_leaves_the_rest_of_the_post(client, registered, session):
+    """Only the photo expires. The completion, the caption and the XP it earned
+    are the record of something that happened."""
+    from app.modules.feed.models import Post
+
+    post = Post(
+        author_id=registered["user"]["id"],
+        category="fitness",
+        caption="Swam 40 laps",
+        photo_url="https://storage.googleapis.com/achivy-media-prod/proof/x/old.jpg",
+        photo_blurhash="LEHV6nWB",
+        author_streak=12,
+        xp=35,
+        like_count=4,
+    )
+    session.add(post)
+    await session.flush()
+    post.created_at = datetime.now(UTC) - timedelta(days=90)
+    await session.commit()
+
+    await client.post("/v1/internal/jobs/tick?scope=daily", headers=JOB_HEADERS)
+
+    await session.refresh(post)
+    assert post.photo_url is None
+    assert post.caption == "Swam 40 laps"
+    assert post.xp == 35
+    assert post.like_count == 4
+    assert post.author_streak == 12

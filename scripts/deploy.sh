@@ -101,13 +101,21 @@ gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
 echo "  allUsers can read objects, not list them"
 
 step "Bucket lifecycle"
-cat > /tmp/achivy-lifecycle.json <<'JSON'
+# The bucket deletes proof photos a short while AFTER the app stops showing
+# them. Derived from the same setting so the two cannot drift apart: a bucket
+# that deletes first leaves posts pointing at missing objects.
+RETENTION=$(grep '^PROOF_RETENTION_DAYS=' "$ENV_FILE" | cut -d= -f2)
+RETENTION=${RETENTION:-60}
+LIFECYCLE_GRACE_DAYS=2
+DELETE_AT=$((RETENTION + LIFECYCLE_GRACE_DAYS))
+cat > /tmp/achivy-lifecycle.json <<JSON
 {"lifecycle":{"rule":[
   {"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["tmp/"]}},
-  {"action":{"type":"Delete"},"condition":{"age":90,"matchesPrefix":["proof/"]}}
+  {"action":{"type":"Delete"},"condition":{"age":${DELETE_AT},"matchesPrefix":["proof/"]}}
 ]}}
 JSON
 gcloud storage buckets update "gs://${BUCKET}" --lifecycle-file=/tmp/achivy-lifecycle.json --quiet
+echo "  app hides proof photos at ${RETENTION}d, bucket deletes at ${DELETE_AT}d"
 
 step "Migrations"
 # Run before the new image serves traffic, against the DIRECT Neon host:

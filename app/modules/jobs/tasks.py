@@ -134,9 +134,11 @@ async def purge_deleted_accounts(session: AsyncSession) -> dict:
 async def reconcile_proof_retention(session: AsyncSession) -> dict:
     """Clear photo references before the bucket deletes the objects.
 
-    The lifecycle rule removes proof/ at 90 days. Without this, posts older
-    than that would keep pointing at objects that no longer exist and render
-    as broken images.
+    This runs at PROOF_RETENTION_DAYS and the bucket deletes a couple of days
+    later, deliberately in that order. GCS applies a lifecycle rule
+    asynchronously and may act up to a day after the condition is met, so if
+    both used the same age the file could vanish while posts still pointed at
+    it, and the feed would render broken images.
     """
     cutoff = utcnow() - timedelta(days=settings.proof_retention_days)
     stale = list(
