@@ -519,3 +519,60 @@ def test_every_target_the_code_uses_is_declared_too():
 
     assert used, "the scan found nothing — the pattern probably moved"
     assert used <= declared, f"used but not declared: {sorted(used - declared)}"
+
+
+@pytest.fixture
+def pushes():
+    from app.adapters.push import get_push_sender
+
+    sender = get_push_sender()
+    sender.sent.clear()
+    yield sender.sent
+    sender.sent.clear()
+
+
+async def test_two_completions_in_a_day_do_not_read_the_same(client, registered, theo, pushes):
+    """The whole chain, not just the copy module.
+
+    Wording is seeded on the notification row, so this also fails if that row
+    reaches the push without an id — every notification would seed on the same
+    "None" and the repetition would be back, silently.
+    """
+    await client.post("/v1/users/{}/follow".format(registered["user"]["id"]), headers=theo["auth"])
+    await client.post(
+        "/v1/me/push-token",
+        json={"token": "ExponentPushToken[t]", "platform": "ios"},
+        headers=theo["auth"],
+    )
+
+    # The same title throughout, so any difference in what arrives can only
+    # come from a different phrasing being chosen — not from the task's name.
+    for _ in range(4):
+        await make_post(client, registered["auth"], title="Morning workout")
+
+    friend = [p for p in pushes if p.data.get("type") == "friend_completed"]
+    assert len(friend) == 4
+    assert len({(p.title, p.body) for p in friend}) > 1, "same sentence every time"
+
+
+async def test_a_completion_push_never_has_a_hole_in_it(client, registered, theo, pushes):
+    """ "Nathan finished Step outside" / "Day ." — a third of these went out
+    like that, because the event carried no streak and the gap rendered as
+    nothing."""
+    await client.post("/v1/users/{}/follow".format(registered["user"]["id"]), headers=theo["auth"])
+    await client.post(
+        "/v1/me/push-token",
+        json={"token": "ExponentPushToken[t]", "platform": "ios"},
+        headers=theo["auth"],
+    )
+
+    for n in range(8):
+        await make_post(client, registered["auth"], title=f"Task {n}")
+
+    friend = [p for p in pushes if p.data.get("type") == "friend_completed"]
+    assert friend
+    for push in friend:
+        for part in (push.title, push.body):
+            assert part.strip(), f"empty half in {push.title!r} / {push.body!r}"
+            assert " ." not in part and "{" not in part, part
+            assert "  " not in part, part
