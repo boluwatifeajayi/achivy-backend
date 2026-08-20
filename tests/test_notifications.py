@@ -477,3 +477,45 @@ async def test_copy_never_leaves_an_unfilled_placeholder():
         title, body = phrasing.pick(variants, seed="x")
         assert "{" not in title and "}" not in title, title
         assert "{" not in body and "}" not in body, body
+
+
+def test_every_type_the_code_emits_is_declared_in_the_schema():
+    """A type the backend writes but the schema does not list makes
+    GET /notifications fail response validation — a 500 for anyone who
+    received one, and only for them. That shipped once: the 10:30 reminder
+    wrote tasks_pending before the literal knew about it.
+    """
+    import re
+    from pathlib import Path
+    from typing import get_args
+
+    from app.modules.notifications.schemas import NotificationType
+
+    declared = set(get_args(NotificationType))
+    emitted = set()
+    for path in Path("app").rglob("*.py"):
+        emitted.update(re.findall(r'type_="([a-z_]+)"', path.read_text()))
+
+    assert emitted, "the scan found nothing — the pattern probably moved"
+    assert emitted <= declared, (
+        f"emitted but not declared: {sorted(emitted - declared)}. "
+        "Add them to NotificationType, and to the contract's closed enum."
+    )
+
+
+def test_every_target_the_code_uses_is_declared_too():
+    """Same failure, one field along: an undeclared target type is a 500 on
+    the list, and a tap the client cannot route."""
+    import re
+    from pathlib import Path
+    from typing import get_args
+
+    from app.modules.notifications.schemas import TargetType
+
+    declared = set(get_args(TargetType))
+    used = set()
+    for path in Path("app").rglob("*.py"):
+        used.update(re.findall(r'target_type="([a-z_]+)"', path.read_text()))
+
+    assert used, "the scan found nothing — the pattern probably moved"
+    assert used <= declared, f"used but not declared: {sorted(used - declared)}"

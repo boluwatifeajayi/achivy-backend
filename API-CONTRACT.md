@@ -344,7 +344,7 @@ anything unknown.
 
 `friend_completed` · `badge_earned` · `post_comment` · `post_reaction` · `new_follower` ·
 `nudge_received` · `group_goal_met` · `streak_at_risk` · `climb_partner_logged` · `climb_invite` ·
-`message_received` · `day_not_started`
+`message_received` · `day_not_started` · `tasks_pending`
 
 ### ReactionKey
 
@@ -981,7 +981,7 @@ pair is all the client needs to route the tap.
 
 `message_received` targets the conversation, and its `title` is what the recipient should see at
 the top: the group's name for a group thread, the sender's name for a direct one.
-`day_not_started` targets the user themselves and should route to Today.
+`day_not_started` and `tasks_pending` target the user themselves and should route to Today.
 
 Collapse repeats server-side: five likes on one post is one row with five actors, not five rows.
 

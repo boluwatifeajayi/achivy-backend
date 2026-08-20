@@ -19,6 +19,7 @@ NotificationType = Literal[
     # render a type it does not know about, so both need adding there too.
     "message_received",
     "day_not_started",
+    "tasks_pending",
 ]
 
 TargetType = Literal[
