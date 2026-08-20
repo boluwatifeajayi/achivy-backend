@@ -309,8 +309,28 @@ async def log_session(
     climb = await session.get(Climb, climb_id)
     if climb is None:
         raise NotFound("That climb no longer exists.")
+
     if user.id not in await participants(session, climb):
-        raise Forbidden("You are not on that climb.")
+        # Logging a session is an acceptance. Someone invited to a climb who
+        # goes and does the work has answered the invitation more clearly than
+        # any button would, and refusing it loses the session they just did —
+        # which is exactly what happened in production: two 403s, and a
+        # partner stuck on "invited" because nothing ever calls the accept
+        # endpoint.
+        invited = await session.execute(
+            select(ClimbPartner).where(
+                ClimbPartner.climb_id == climb.id,
+                ClimbPartner.user_id == user.id,
+                ClimbPartner.status == "invited",
+            )
+        )
+        pending = invited.scalar_one_or_none()
+        if pending is None:
+            raise Forbidden("You are not on that climb.")
+        pending.status = "accepted"
+        pending.responded_at = utcnow()
+        await session.flush()
+        log.info("climb %s accepted implicitly by logging a session", climb.id)
 
     session.add(
         ClimbSession(

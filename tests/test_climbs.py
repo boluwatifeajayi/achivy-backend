@@ -152,21 +152,56 @@ async def test_a_partner_climb_starts_as_an_invitation(client, registered, theo)
     assert climb["shared"]["partner"]["handle"] == "theo"
 
 
-async def test_an_invited_partner_cannot_log_until_they_accept(client, registered, theo):
+async def test_logging_a_session_accepts_the_invitation(client, registered, theo):
+    """Doing the work answers the invitation more clearly than a button.
+
+    This used to 403, and in production it meant a partner who logged a
+    session lost it and stayed stuck on "invited" — the owner saw them on
+    zero, as if it had never saved.
+    """
     climb = await make_climb(
         client, registered["auth"], visibility="partner", partnerUserId=theo["user"]["id"]
     )
 
-    refused = await client.post(
-        f"/v1/climbs/{climb['id']}/sessions", json={"amount": 1}, headers=theo["auth"]
+    logged = await client.post(
+        f"/v1/climbs/{climb['id']}/sessions", json={"amount": 2}, headers=theo["auth"]
     )
-    await client.post(f"/v1/climbs/{climb['id']}/invitation?accept=true", headers=theo["auth"])
-    allowed = await client.post(
+
+    assert logged.status_code == 200
+    owner_view = (await client.get(f"/v1/climbs/{climb['id']}", headers=registered["auth"])).json()
+    assert owner_view["shared"]["status"] == "accepted"
+    assert owner_view["shared"]["theirs"] == 2, "the owner sees the partner's work"
+    assert owner_view["current"] == 2
+
+
+async def test_a_stranger_still_cannot_log(client, registered, theo, signup_payload):
+    """Implicit acceptance is for people who were invited, not anyone."""
+    climb = await make_climb(client, registered["auth"])
+    stranger = (
+        await client.post("/v1/auth/signup", json=signup_payload(email="s@hey.com", handle="rosa"))
+    ).json()
+
+    response = await client.post(
+        f"/v1/climbs/{climb['id']}/sessions",
+        json={"amount": 1},
+        headers={"Authorization": f"Bearer {stranger['accessToken']}"},
+    )
+
+    assert response.status_code == 403
+
+
+async def test_declining_still_keeps_them_out(client, registered, theo):
+    """An explicit no is not overridden by the implicit yes."""
+    climb = await make_climb(
+        client, registered["auth"], visibility="partner", partnerUserId=theo["user"]["id"]
+    )
+    await client.post(f"/v1/climbs/{climb['id']}/invitation?accept=false", headers=theo["auth"])
+
+    response = await client.post(
         f"/v1/climbs/{climb['id']}/sessions", json={"amount": 1}, headers=theo["auth"]
     )
 
-    assert refused.status_code == 403
-    assert allowed.status_code == 200
+    assert response.status_code == 403
 
 
 async def test_shared_contributions_add_up_to_current(client, registered, theo):
