@@ -70,7 +70,7 @@ async def streak_at_risk(session: AsyncSession) -> dict:
 
         # notify() collapses per day, so an existing row means we already sent
         # one. That is the once-a-day cap, without a second counter to keep.
-        if notification.actor_count == 0 and notification.created_at == notification.latest_at:
+        if notification.is_new:
             await push_service.dispatch(
                 session,
                 notification,

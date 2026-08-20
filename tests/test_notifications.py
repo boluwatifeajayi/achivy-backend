@@ -385,3 +385,43 @@ async def test_nothing_is_actually_sent_in_development(client, registered, theo,
     # Recorded by the console sender; no network call was made.
     assert sender.sent[0].to == "ExponentPushToken[test]"
     assert sender.sent[0].data["targetType"] == "user"
+
+
+async def test_following_someone_sends_a_push(client, registered, theo):
+    """Regression: notify() only writes the in-app row. The subscriber has
+    to call dispatch() itself, or nothing ever reaches the device."""
+    from app.adapters.push import get_push_sender
+
+    await client.post(
+        "/v1/me/push-token",
+        json={"token": "ExponentPushToken[test]", "platform": "ios"},
+        headers=registered["auth"],
+    )
+    sender = get_push_sender()
+    sender.sent.clear()
+
+    await client.post(f"/v1/users/{registered['user']['id']}/follow", headers=theo["auth"])
+
+    assert len(sender.sent) == 1
+    assert sender.sent[0].to == "ExponentPushToken[test]"
+    assert "Theo" in sender.sent[0].body
+
+
+async def test_a_second_reaction_the_same_day_does_not_push_twice(client, registered, theo, rosa):
+    """Five likes on one post is one notification row — and it must be one
+    push, not five, or the phone buzzes once per like."""
+    from app.adapters.push import get_push_sender
+
+    await client.post(
+        "/v1/me/push-token",
+        json={"token": "ExponentPushToken[test]", "platform": "ios"},
+        headers=registered["auth"],
+    )
+    post = await make_post(client, registered["auth"])
+    sender = get_push_sender()
+    sender.sent.clear()
+
+    await client.post(f"/v1/posts/{post['id']}/like", headers=theo["auth"])
+    await client.post(f"/v1/posts/{post['id']}/like", headers=rosa["auth"])
+
+    assert len(sender.sent) == 1

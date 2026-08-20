@@ -8,18 +8,41 @@ of who is listening.
 
 import logging
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.events import Event, bus
+from app.modules.notifications import push as push_service
 from app.modules.notifications import service
+from app.modules.notifications.models import Notification
+from app.modules.users.models import User
 
 log = logging.getLogger(__name__)
 
 FOLLOWER_FANOUT_LIMIT = 200
 
 
+async def _first_name(session: AsyncSession, user_id: str | None) -> str:
+    user = await session.get(User, user_id) if user_id else None
+    return (user.name.split(" ")[0] if user and user.name else None) or "Someone"
+
+
+async def _push_once(
+    session: AsyncSession, notification: Notification | None, title: str, body: str
+) -> None:
+    """Sends at most once per collapse bucket — a 5th like on the same post
+    today must not buzz the phone a 5th time. `notify()` marks whether it
+    created a new row or collapsed into an existing one; only the former
+    pushes."""
+    if notification is None or not getattr(notification, "is_new", False):
+        return
+    await push_service.dispatch(session, notification, title=title, body=body)
+
+
 @bus.on("post.reacted")
 async def _post_reacted(event: Event) -> None:
-    await service.notify(
-        event.payload["session"],
+    session = event.payload["session"]
+    notification = await service.notify(
+        session,
         recipient_id=event.payload["author_id"],
         actor_id=event.payload["actor_id"],
         type_="post_reaction",
@@ -27,12 +50,20 @@ async def _post_reacted(event: Event) -> None:
         target_id=event.payload["post_id"],
         target_title=event.payload.get("title"),
     )
+    name = await _first_name(session, event.payload["actor_id"])
+    await _push_once(
+        session,
+        notification,
+        title=f"{name} reacted to your post",
+        body=event.payload.get("title") or "Tap to see it.",
+    )
 
 
 @bus.on("post.commented")
 async def _post_commented(event: Event) -> None:
-    await service.notify(
-        event.payload["session"],
+    session = event.payload["session"]
+    notification = await service.notify(
+        session,
         recipient_id=event.payload["author_id"],
         actor_id=event.payload["actor_id"],
         type_="post_comment",
@@ -40,29 +71,44 @@ async def _post_commented(event: Event) -> None:
         target_id=event.payload["post_id"],
         target_title=event.payload.get("title"),
     )
+    name = await _first_name(session, event.payload["actor_id"])
+    await _push_once(
+        session,
+        notification,
+        title=f"{name} commented on your post",
+        body=event.payload.get("title") or "Tap to read it.",
+    )
 
 
 @bus.on("user.followed")
 async def _user_followed(event: Event) -> None:
-    await service.notify(
-        event.payload["session"],
+    session = event.payload["session"]
+    notification = await service.notify(
+        session,
         recipient_id=event.payload["target_id"],
         actor_id=event.payload["actor_id"],
         type_="new_follower",
         target_type="user",
         target_id=event.payload["actor_id"],
     )
+    name = await _first_name(session, event.payload["actor_id"])
+    await _push_once(session, notification, title="New follower", body=f"{name} started following you.")
 
 
 @bus.on("user.nudged")
 async def _user_nudged(event: Event) -> None:
-    await service.notify(
-        event.payload["session"],
+    session = event.payload["session"]
+    notification = await service.notify(
+        session,
         recipient_id=event.payload["target_id"],
         actor_id=event.payload["actor_id"],
         type_="nudge_received",
         target_type="user",
         target_id=event.payload["actor_id"],
+    )
+    name = await _first_name(session, event.payload["actor_id"])
+    await _push_once(
+        session, notification, title=f"{name} nudged you", body="Someone thinks you're slipping."
     )
 
 
@@ -77,7 +123,7 @@ async def _task_completed(event: Event) -> None:
     actor_id = event.payload["actor_id"]
 
     for badge in event.payload.get("badges", []):
-        await service.notify(
+        notification = await service.notify(
             session,
             recipient_id=actor_id,
             actor_id=None,
@@ -85,6 +131,9 @@ async def _task_completed(event: Event) -> None:
             target_type="badge",
             target_id=badge["key"],
             target_title=badge["label"],
+        )
+        await _push_once(
+            session, notification, title="Badge unlocked", body=f"You earned {badge['label']}."
         )
 
     post_id = event.payload.get("post_id")
@@ -101,8 +150,9 @@ async def _task_completed(event: Event) -> None:
             )
         ).scalars()
     )
+    name = await _first_name(session, actor_id)
     for follower_id in followers:
-        await service.notify(
+        notification = await service.notify(
             session,
             recipient_id=follower_id,
             actor_id=actor_id,
@@ -111,13 +161,20 @@ async def _task_completed(event: Event) -> None:
             target_id=post_id,
             target_title=event.payload.get("title"),
         )
+        await _push_once(
+            session,
+            notification,
+            title=f"{name} finished {event.payload.get('title') or 'a task'}",
+            body="Day made. Yours next?",
+        )
 
 
 @bus.on("climb.logged")
 async def _climb_logged(event: Event) -> None:
     session = event.payload["session"]
+    name = await _first_name(session, event.payload["actor_id"])
     for recipient_id in event.payload.get("recipients", []):
-        await service.notify(
+        notification = await service.notify(
             session,
             recipient_id=recipient_id,
             actor_id=event.payload["actor_id"],
@@ -126,18 +183,32 @@ async def _climb_logged(event: Event) -> None:
             target_id=event.payload["climb_id"],
             target_title=event.payload.get("title"),
         )
+        await _push_once(
+            session,
+            notification,
+            title=f"{name} logged a session with you",
+            body=event.payload.get("title") or "Check out the climb.",
+        )
 
 
 @bus.on("climb.invited")
 async def _climb_invited(event: Event) -> None:
-    await service.notify(
-        event.payload["session"],
+    session = event.payload["session"]
+    notification = await service.notify(
+        session,
         recipient_id=event.payload["target_id"],
         actor_id=event.payload["actor_id"],
         type_="climb_invite",
         target_type="climb",
         target_id=event.payload["climb_id"],
         target_title=event.payload.get("title"),
+    )
+    name = await _first_name(session, event.payload["actor_id"])
+    await _push_once(
+        session,
+        notification,
+        title=f"{name} invited you to climb",
+        body=event.payload.get("title") or "Tap to join.",
     )
 
 

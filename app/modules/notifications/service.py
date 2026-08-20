@@ -67,6 +67,7 @@ async def notify(
         )
     )
     notification = existing.scalar_one_or_none()
+    is_new = notification is None
 
     if notification is None:
         notification = Notification(
@@ -84,6 +85,7 @@ async def notify(
             await session.flush()
         except IntegrityError:  # pragma: no cover - concurrent duplicate
             await session.rollback()
+            is_new = False
             existing = await session.execute(
                 select(Notification).where(
                     Notification.user_id == recipient_id,
@@ -113,6 +115,11 @@ async def notify(
             notification.actor_count += 1
 
     await session.flush()
+    # Transient, not a mapped column: whether this call created the row or
+    # collapsed into an existing one. created_at/latest_at can't answer that
+    # reliably — one is the DB server's clock, the other is this process's,
+    # and they are never exactly equal.
+    notification.is_new = is_new
     return notification
 
 
