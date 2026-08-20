@@ -98,7 +98,9 @@ async def _unique_handle(session: AsyncSession, email: str, name: str) -> str:
     return f"achiver{secrets.token_hex(6)}"
 
 
-async def sign_in(session: AsyncSession, provider: str, identity_token: str) -> tuple[User, bool]:
+async def sign_in(
+    session: AsyncSession, provider: str, identity_token: str, client_name: str | None = None
+) -> tuple[User, bool]:
     if provider not in ("apple", "google"):
         raise TokenInvalid("Unknown sign-in provider.")
 
@@ -127,9 +129,13 @@ async def sign_in(session: AsyncSession, provider: str, identity_token: str) -> 
 
     is_new = user is None
     if user is None:
-        # Apple returns a name only on FIRST authorisation — persist it now or
-        # it is gone permanently.
-        name = (claims.get("name") or (email.split("@")[0] if email else "Achiver")).strip()
+        # Apple returns a name only on FIRST authorisation, and only in the
+        # native response — never in the identity token — so client_name is
+        # the one chance to capture it. Persist it now or it is gone
+        # permanently. Google's identity token carries "name" directly.
+        name = (
+            client_name or claims.get("name") or (email.split("@")[0] if email else "Achiver")
+        ).strip()
         user = User(
             email=email or f"{subject}@{provider}.local",
             name=name[:80],

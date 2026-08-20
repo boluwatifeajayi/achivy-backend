@@ -101,7 +101,9 @@ async def oauth(
     """
     from app.modules.auth import oauth as oauth_service
 
-    user, is_new = await oauth_service.sign_in(session, provider, payload.identity_token)
+    user, is_new = await oauth_service.sign_in(
+        session, provider, payload.identity_token, client_name=payload.name
+    )
     access, refresh, expires_in = await service.issue_session(session, user)
     await session.commit()
     if is_new:

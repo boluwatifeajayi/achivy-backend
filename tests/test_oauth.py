@@ -110,6 +110,24 @@ async def test_apple_reports_that_it_is_not_configured(client):
     assert response.json()["error"]["code"] == "oauth_not_configured"
 
 
+async def test_apple_uses_the_name_from_the_native_response(client, verified, monkeypatch):
+    """Apple's identity token never carries a name claim — only the native
+    client response does, and only on first authorisation. The claims-based
+    fallback below proves this isn't accidentally passing."""
+    from app.core import config
+
+    monkeypatch.setattr(config.settings, "apple_bundle_id", "com.javeln.achivy")
+    verified({"sub": "apple-1", "email": "theo@icloud.com"})
+
+    body = (
+        await client.post(
+            "/v1/auth/oauth/apple", json={"identityToken": "x", "name": "Theo Achiever"}
+        )
+    ).json()
+
+    assert body["user"]["name"] == "Theo Achiever"
+
+
 def test_audiences_come_from_configuration(monkeypatch):
     from app.core import config
 

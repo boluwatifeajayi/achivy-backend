@@ -71,6 +71,10 @@ class ResetPasswordIn(Schema):
 class OAuthIn(Schema):
     identity_token: str
     nonce: str | None = None
+    # Apple hands this back in the native response only on the account's
+    # first authorisation — never in the identity token itself, and never
+    # again after. Google's identity token carries a name claim directly.
+    name: str | None = None
 
 
 class SessionOut(Schema):
