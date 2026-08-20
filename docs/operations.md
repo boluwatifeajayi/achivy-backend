@@ -208,6 +208,44 @@ in the order they are likely to happen:
 
 Cold start is 1.5–2s, warm requests ~0.35s. That is the price of `min 0`.
 
+### Checking the bill without waiting for it
+
+Cost data lags by a day or more, so measure usage against the allowances
+instead:
+
+```bash
+# container images — the one that actually overran
+gcloud artifacts repositories describe achivy --location=us-central1 \
+  --format='value(sizeBytes)'
+
+# bucket
+gcloud storage du gs://achivy-media-prod --summarize
+
+# active secret versions (6 free), scheduler jobs (3 free)
+gcloud secrets versions list achivy-env --filter='state:enabled'
+gcloud scheduler jobs list --location=us-central1
+```
+
+Artifact Registry is the one to watch, and it is not obvious why: every deploy
+adds an image version, one image is ~324MB, and the free allowance is 512MB.
+Two deploys fill it. It reached 1GB before anyone looked, because the cleanup
+policy in the deploy script had been passed via process substitution and failed
+silently — the command reported nothing and the repository was never pruned.
+The policy now comes from a real file, keeps 3 versions, and deletes anything
+over 30 days.
+
+`sizeBytes` is a cached metric and lags deletions by hours. Count the images to
+see the current truth:
+
+```bash
+gcloud artifacts docker images list \
+  us-central1-docker.pkg.dev/achivy-prod/achivy/achivy-api --format='value(version)' | wc -l
+```
+
+Cloud Scheduler sits at 3 of 3 free jobs. A fourth costs $0.10/month, which is
+the reason the app fans out from three ticks rather than registering a job per
+task.
+
 ---
 
 ## Images

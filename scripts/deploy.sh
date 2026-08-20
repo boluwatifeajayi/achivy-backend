@@ -43,14 +43,28 @@ gcloud artifacts repositories describe "$REPO" --location="$REGION" --quiet >/de
   gcloud artifacts repositories create "$REPO" \
     --repository-format=docker --location="$REGION" \
     --description="Achivy container images" --quiet
-# Free storage is 0.5GB and the image is ~324MB, so keep only what is needed
-# to roll back.
-gcloud artifacts repositories set-cleanup-policies "$REPO" --location="$REGION" --quiet \
-  --policy=<(cat <<'JSON'
-[{"name":"keep-recent","action":{"type":"Keep"},"mostRecentVersions":{"keepCount":3}},
- {"name":"delete-old","action":{"type":"Delete"},"condition":{"olderThan":"30d"}}]
+# Free storage is 0.5GB and one image is ~324MB, so without pruning this is
+# the first thing that starts costing money — every deploy adds a version.
+# Written to a real file: the earlier version passed the policy via process
+# substitution, which failed silently and left the repository unpruned until it
+# had reached 1GB.
+cat > /tmp/achivy-cleanup.json <<'JSON'
+[
+  {
+    "name": "keep-recent",
+    "action": {"type": "Keep"},
+    "mostRecentVersions": {"keepCount": 3}
+  },
+  {
+    "name": "delete-older-than-30d",
+    "action": {"type": "Delete"},
+    "condition": {"olderThan": "30d"}
+  }
+]
 JSON
-) 2>/dev/null || echo "  (cleanup policy skipped)"
+gcloud artifacts repositories set-cleanup-policies "$REPO" --location="$REGION" \
+  --policy=/tmp/achivy-cleanup.json --quiet >/dev/null
+echo "  cleanup policy: keep 3 versions, delete anything over 30 days"
 
 step "Service accounts"
 for pair in "achivy-run:Cloud Run runtime" "achivy-deployer:GitHub deployer" "achivy-scheduler:Cloud Scheduler"; do
