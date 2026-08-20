@@ -38,6 +38,56 @@ async def _push_once(
     await push_service.dispatch(session, notification, title=title, body=body)
 
 
+@bus.on("message.sent")
+async def _message_sent(event: Event) -> None:
+    """A message should reach someone who is not looking at the app.
+
+    Chat is the one place where collapsing per day is too quiet: two messages
+    eight hours apart are two separate things you want to know about. But
+    buzzing per message turns a burst of five into five buzzes.
+
+    The rule is the one a person would expect: if you are caught up, the next
+    message buzzes. If you are already sitting on unread messages you have
+    been told, so the rest land silently until you read them.
+    """
+    session = event.payload["session"]
+    sender_id = event.payload["sender_id"]
+    conversation_id = event.payload["conversation_id"]
+    preview = (event.payload.get("preview") or "").strip()
+
+    heading = await _message_heading(session, event, sender_id)
+
+    for recipient in event.payload.get("recipients", []):
+        notification = await service.notify(
+            session,
+            recipient_id=recipient["user_id"],
+            actor_id=sender_id,
+            type_="message_received",
+            target_type="conversation",
+            target_id=conversation_id,
+            target_title=heading,
+        )
+        if notification is None or not recipient.get("was_caught_up"):
+            continue
+        # Deliberately not _push_once: the day-long collapse bucket is what
+        # makes the list readable, and it is the wrong gate for chat.
+        await push_service.dispatch(
+            session, notification, title=heading, body=preview or "Sent you a message"
+        )
+
+
+async def _message_heading(session: AsyncSession, event: Event, sender_id: str) -> str:
+    """What the recipient sees at the top: the group's name, or the sender's."""
+    if event.payload.get("kind") == "group" and event.payload.get("group_id"):
+        from app.modules.groups.models import Group
+
+        group = await session.get(Group, event.payload["group_id"])
+        if group is not None:
+            return group.name
+    sender = await session.get(User, sender_id)
+    return sender.name if sender and sender.name else "New message"
+
+
 @bus.on("post.reacted")
 async def _post_reacted(event: Event) -> None:
     session = event.payload["session"]

@@ -222,14 +222,21 @@ async def send(
     conversation.last_message_sender_id = viewer.id
     conversation.last_message_at = now
 
-    others = (
-        await session.execute(
-            select(ConversationParticipant).where(
-                ConversationParticipant.conversation_id == conversation_id,
-                ConversationParticipant.user_id != viewer.id,
+    others = list(
+        (
+            await session.execute(
+                select(ConversationParticipant).where(
+                    ConversationParticipant.conversation_id == conversation_id,
+                    ConversationParticipant.user_id != viewer.id,
+                )
             )
-        )
-    ).scalars()
+        ).scalars()
+    )
+    # Captured before the increment: whether someone was already sitting on
+    # unread messages decides whether this one is worth a buzz.
+    recipients = [
+        {"user_id": row.user_id, "was_caught_up": row.unread_count == 0} for row in others
+    ]
     for row in others:
         row.unread_count += 1
 
@@ -241,6 +248,10 @@ async def send(
         conversation_id=conversation_id,
         message_id=message.id,
         sender_id=viewer.id,
+        recipients=recipients,
+        kind=conversation.kind,
+        group_id=conversation.group_id,
+        preview=preview,
     )
     return message
 

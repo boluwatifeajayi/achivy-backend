@@ -8,7 +8,7 @@ permanently the first time the network hiccups.
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.storage import get_storage
@@ -22,11 +22,13 @@ from app.modules.notifications import push as push_service
 from app.modules.notifications import service as notifications
 from app.modules.progress.league import close_due_seasons
 from app.modules.progress.service import has_streak_day
+from app.modules.tasks.models import Task, TaskCompletion
 from app.modules.users.models import User
 
 log = logging.getLogger(__name__)
 
 STREAK_RISK_BATCH = 500
+MORNING_NUDGE_BATCH = 500
 
 
 async def streak_at_risk(session: AsyncSession) -> dict:
@@ -80,6 +82,76 @@ async def streak_at_risk(session: AsyncSession) -> dict:
             notified += 1
 
     return {"candidates": len(candidates), "notified": notified}
+
+
+async def morning_nudge(session: AsyncSession) -> dict:
+    """Nine in the morning, wherever they are, if today's list is empty.
+
+    Three conditions keep this from being nagging. It only fires in the user's
+    own local morning, not on a UTC schedule. It only fires when there is
+    genuinely nothing on the list — having planned the day is the whole point,
+    so someone who already has is left alone. And it skips accounts that have
+    gone quiet for a month: a daily push into an abandoned inbox is spam, and
+    it is the fastest way to get an app reported.
+
+    Once a day is handled by the notification's own collapse bucket rather
+    than a second counter.
+    """
+    now = datetime.now(UTC)
+    dormant_before = now - timedelta(days=settings.morning_nudge_dormant_after_days)
+
+    candidates = list(
+        (
+            await session.execute(
+                select(User).where(User.deleted_at.is_(None)).limit(MORNING_NUDGE_BATCH)
+            )
+        ).scalars()
+    )
+
+    nudged = 0
+    for user in candidates:
+        if local_hour_of(now, user.timezone) != settings.morning_nudge_local_hour:
+            continue
+
+        today = local_today(user.timezone, now)
+        planned = await session.execute(
+            select(func.count())
+            .select_from(Task)
+            .where(Task.user_id == user.id, Task.scheduled_on == today)
+        )
+        if int(planned.scalar() or 0) > 0:
+            continue  # they have already planned the day
+
+        if user.created_at < dormant_before:
+            last = await session.execute(
+                select(func.max(TaskCompletion.completed_at)).where(
+                    TaskCompletion.user_id == user.id, TaskCompletion.reversed_at.is_(None)
+                )
+            )
+            last_seen = last.scalar()
+            if last_seen is None or last_seen < dormant_before:
+                continue
+
+        notification = await notifications.notify(
+            session,
+            recipient_id=user.id,
+            actor_id=None,
+            type_="day_not_started",
+            target_type="user",
+            target_id=user.id,
+        )
+        if notification is None or not getattr(notification, "is_new", False):
+            continue
+
+        await push_service.dispatch(
+            session,
+            notification,
+            title="Nothing on today's list",
+            body="Add one thing and get the day started.",
+        )
+        nudged += 1
+
+    return {"candidates": len(candidates), "nudged": nudged}
 
 
 async def sweep_orphan_media(session: AsyncSession) -> dict:

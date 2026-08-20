@@ -108,6 +108,11 @@ class Settings(BaseSettings):
     push_enabled: bool = False
     # Sent in the user's own evening, not on a UTC schedule.
     streak_risk_push_local_hour: int = 20
+    # A nudge in the user's own morning when the day's list is empty.
+    morning_nudge_local_hour: int = 9
+    # Never nudge an account that stopped using the app; a daily push into a
+    # dead inbox is spam, and it is the fastest way to get reported.
+    morning_nudge_dormant_after_days: int = 30
     expo_access_token: str = ""
     expo_push_api_url: str = "https://exp.host/--/api/v2/push/send"
     expo_push_receipt_url: str = "https://exp.host/--/api/v2/push/getPushNotificationReceipts"

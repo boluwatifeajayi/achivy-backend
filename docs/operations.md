@@ -175,6 +175,42 @@ instead — that is the honest signal.
 
 ---
 
+## Push notifications
+
+Built and tested, delivered nowhere: `PUSH_BACKEND=console` records payloads
+and makes no network call. It stays that way until there is a device build.
+
+| Sent for | Gated by | Buzzes |
+|---|---|---|
+| Reactions, comments | `commentsAndReactions` | once per post per day |
+| A friend completing something | `friendActivity` | once per post per day |
+| New follower, climb invite, partner logged | `friendActivity` | once per day |
+| Nudges | `nudges` | once per day |
+| Badges | always | once |
+| Streak at risk | always | once, in the user's evening |
+| **Nothing planned today** | always | once, at 9am local |
+| **Direct and group messages** | always | see below |
+
+Everything except messages buzzes at most once per collapse bucket — a fifth
+like on the same post must not be a fifth interruption.
+
+Chat is the exception, because a day-long bucket is too quiet for it: two
+messages eight hours apart are two things you want to know about. The rule
+instead is the one a person would expect — **if you are caught up, the next
+message buzzes; if you are already sitting on unread messages you have been
+told, so the rest land silently until you read them.** A burst of five is one
+interruption; reading the thread re-arms it.
+
+Messages and badges have no toggle of their own, so `pushEnabled` is the only
+way to silence them. A dedicated "direct messages" setting is the obvious next
+addition if that turns out to be too blunt.
+
+The morning nudge only fires when the day's list is genuinely empty, only in
+the user's own 9am, and never for an account that has been quiet for a month.
+A daily push into an abandoned inbox is spam.
+
+---
+
 ## Alerting
 
 | | |

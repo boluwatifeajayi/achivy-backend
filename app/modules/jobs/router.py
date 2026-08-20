@@ -22,6 +22,9 @@ router = APIRouter(prefix="/internal/jobs", tags=["internal"])
 
 SCOPES = {
     "hourly": [
+        # Hourly because "9am" and "8pm" mean different instants in different
+        # timezones; each pass picks up whoever it is currently that hour for.
+        ("morning-nudge", tasks.morning_nudge),
         ("streak-at-risk", tasks.streak_at_risk),
         ("media-sweep", tasks.sweep_orphan_media),
         ("push-receipts", tasks.poll_push_receipts),

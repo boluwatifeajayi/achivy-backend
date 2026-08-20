@@ -15,9 +15,22 @@ NotificationType = Literal[
     "streak_at_risk",
     "climb_partner_logged",
     "climb_invite",
+    # Neither of these is in the contract's closed enum yet. A client cannot
+    # render a type it does not know about, so both need adding there too.
+    "message_received",
+    "day_not_started",
 ]
 
-TargetType = Literal["post", "user", "group", "climb", "badge", "streak"]
+TargetType = Literal[
+    "post",
+    "user",
+    "group",
+    "climb",
+    "badge",
+    "streak",
+    # Routes to a chat thread. Also missing from the contract's list.
+    "conversation",
+]
 
 
 class TargetOut(Schema):
