@@ -92,7 +92,12 @@ async def _user_followed(event: Event) -> None:
         target_id=event.payload["actor_id"],
     )
     name = await _first_name(session, event.payload["actor_id"])
-    await _push_once(session, notification, title="New follower", body=f"{name} started following you.")
+    await _push_once(
+        session,
+        notification,
+        title="New follower",
+        body=f"{name} started following you.",
+    )
 
 
 @bus.on("user.nudged")
