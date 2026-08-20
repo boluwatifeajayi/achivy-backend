@@ -198,6 +198,7 @@ async def complete_task(
         post_id=post.id if post else None,
         title=task.title,
         badges=badges,
+        streak=streak["current"],
     )
 
     return {

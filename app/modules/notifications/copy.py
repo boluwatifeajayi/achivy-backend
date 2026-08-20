@@ -12,6 +12,7 @@ different words than the first attempt.
 
 import hashlib
 from datetime import date
+from string import Formatter
 
 Copy = tuple[str, str]
 
@@ -61,18 +62,27 @@ POST_REACTION: list[Copy] = [
     ("{name} reacted to your post", "{title}"),
     ("{name} cheered you on", "{title}"),
     ("{name} liked what you finished", "{title}"),
+    ("{name} saw {title}", "And left you a reaction."),
+    ("Someone noticed", "{name} reacted to {title}."),
 ]
 
 POST_COMMENT: list[Copy] = [
     ("{name} commented on your post", "{title}"),
     ("{name} left you a comment", "{title}"),
     ("{name} replied", "{title}"),
+    ("{name} had something to say", "On {title}."),
+    ("New comment from {name}", "{title}"),
 ]
 
 FRIEND_COMPLETED: list[Copy] = [
-    ("{name} finished {title}", "Day {streak}."),
+    ("{name} finished {title}", "Day {streak} for them."),
     ("{name} just ticked off {title}", "Your turn."),
     ("{name} is not slowing down", "{title} — day {streak}."),
+    ("{name} got it done", "{title}"),
+    ("{name} finished {title}", "Anything on your list today?"),
+    ("Something got finished", "{name}: {title}"),
+    ("{name} is {streak} days deep", "Just finished {title}."),
+    ("{name} checked one off", "{title}"),
 ]
 
 NUDGE_RECEIVED: list[Copy] = [
@@ -93,16 +103,32 @@ CLIMB_INVITE: list[Copy] = [
 ]
 
 
-def pick(variants: list[Copy], *, seed: str, day: date | None = None, **fields) -> Copy:
-    """Choose a phrasing for this recipient, on this day, and fill it in.
+def _fields_in(text: str) -> set[str]:
+    return {name for _, name, _, _ in Formatter().parse(text) if name}
 
-    Anything the template asks for and the caller did not supply is left as an
-    empty string rather than raising: a notification missing one detail is
-    still worth sending.
+
+def pick(variants: list[Copy], *, seed: str, day: date | None = None, **fields) -> Copy:
+    """Choose a phrasing for this recipient and fill it in.
+
+    Only phrasings whose every placeholder has a value are considered. A
+    notification is written once and read at a glance, so a variant that
+    mentions a streak is simply not used for someone who has no streak to
+    mention — the alternative is the sentence that actually shipped, "Day .",
+    which is how this rule came to exist.
     """
+    usable = [
+        v
+        for v in variants
+        if all(str(fields.get(f, "")).strip() for f in _fields_in(v[0]) | _fields_in(v[1]))
+    ]
+    # Nothing fits: every phrasing wants something we do not have. Fall back to
+    # the full list and blank the gaps rather than send nothing at all.
+    if not usable:
+        usable = variants
+
     key = f"{seed}:{(day or date.today()).isoformat()}"
-    index = int(hashlib.sha256(key.encode()).hexdigest(), 16) % len(variants)
-    title, body = variants[index]
+    index = int(hashlib.sha256(key.encode()).hexdigest(), 16) % len(usable)
+    title, body = usable[index]
 
     class _Blank(dict):
         def __missing__(self, _key: str) -> str:

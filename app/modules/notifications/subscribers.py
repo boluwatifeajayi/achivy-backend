@@ -27,21 +27,26 @@ async def _first_name(session: AsyncSession, user_id: str | None) -> str:
     return (user.name.split(" ")[0] if user and user.name else None) or "Someone"
 
 
-def _as_kwargs(chosen: tuple[str, str]) -> dict[str, str]:
-    """pick() returns a (title, body) pair; _push_once takes them by name."""
-    title, body = chosen
-    return {"title": title, "body": body}
-
-
 async def _push_once(
-    session: AsyncSession, notification: Notification | None, title: str, body: str
+    session: AsyncSession,
+    notification: Notification | None,
+    variants: list[phrasing.Copy],
+    **fields: object,
 ) -> None:
     """Sends at most once per collapse bucket — a 5th like on the same post
     today must not buzz the phone a 5th time. `notify()` marks whether it
     created a new row or collapsed into an existing one; only the former
-    pushes."""
+    pushes.
+
+    The wording is seeded on the notification rather than on the recipient and
+    the day. Seeding on the day is right for something that arrives once a day
+    and wrong for everything else: it meant every friend who finished a task
+    today was announced in the identical sentence. Seeding on the row keeps the
+    choice stable across a retry while letting the next event read differently.
+    """
     if notification is None or not getattr(notification, "is_new", False):
         return
+    title, body = phrasing.pick(variants, seed=notification.id, **fields)
     await push_service.dispatch(session, notification, title=title, body=body)
 
 
@@ -108,13 +113,13 @@ async def _post_reacted(event: Event) -> None:
         target_title=event.payload.get("title"),
     )
     name = await _first_name(session, event.payload["actor_id"])
-    title, body = phrasing.pick(
+    await _push_once(
+        session,
+        notification,
         phrasing.POST_REACTION,
-        seed=event.payload["author_id"],
         name=name,
         title=event.payload.get("title") or "Tap to see it.",
     )
-    await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("post.commented")
@@ -130,13 +135,13 @@ async def _post_commented(event: Event) -> None:
         target_title=event.payload.get("title"),
     )
     name = await _first_name(session, event.payload["actor_id"])
-    title, body = phrasing.pick(
+    await _push_once(
+        session,
+        notification,
         phrasing.POST_COMMENT,
-        seed=event.payload["author_id"],
         name=name,
         title=event.payload.get("title") or "Tap to read it.",
     )
-    await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("user.followed")
@@ -151,8 +156,7 @@ async def _user_followed(event: Event) -> None:
         target_id=event.payload["actor_id"],
     )
     name = await _first_name(session, event.payload["actor_id"])
-    title, body = phrasing.pick(phrasing.NEW_FOLLOWER, seed=event.payload["target_id"], name=name)
-    await _push_once(session, notification, title=title, body=body)
+    await _push_once(session, notification, phrasing.NEW_FOLLOWER, name=name)
 
 
 @bus.on("user.nudged")
@@ -170,14 +174,9 @@ async def _user_nudged(event: Event) -> None:
     await _push_once(
         session,
         notification,
-        **_as_kwargs(
-            phrasing.pick(
-                phrasing.NUDGE_RECEIVED,
-                seed=event.payload["target_id"],
-                name=name,
-                note=event.payload.get("note") or "They are thinking of you.",
-            )
-        ),
+        phrasing.NUDGE_RECEIVED,
+        name=name,
+        note=event.payload.get("note") or "They are thinking of you.",
     )
 
 
@@ -201,11 +200,7 @@ async def _task_completed(event: Event) -> None:
             target_id=badge["key"],
             target_title=badge["label"],
         )
-        await _push_once(
-            session,
-            notification,
-            **_as_kwargs(phrasing.pick(phrasing.BADGE_EARNED, seed=actor_id, label=badge["label"])),
-        )
+        await _push_once(session, notification, phrasing.BADGE_EARNED, label=badge["label"])
 
     post_id = event.payload.get("post_id")
     if not post_id:
@@ -232,15 +227,16 @@ async def _task_completed(event: Event) -> None:
             target_id=post_id,
             target_title=event.payload.get("title"),
         )
-        title, body = phrasing.pick(
+        await _push_once(
+            session,
+            notification,
             phrasing.FRIEND_COMPLETED,
-            seed=follower_id,
             # Fetched once above: this loop runs per follower, up to 200.
             name=name,
             title=event.payload.get("title") or "a task",
+            # Blank on day one, and the phrasings that mention it drop out.
             streak=event.payload.get("streak") or "",
         )
-        await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("climb.logged")
@@ -260,14 +256,9 @@ async def _climb_logged(event: Event) -> None:
         await _push_once(
             session,
             notification,
-            **_as_kwargs(
-                phrasing.pick(
-                    phrasing.CLIMB_PARTNER_LOGGED,
-                    seed=recipient_id,
-                    name=name,
-                    title=event.payload.get("title") or "Check out the climb.",
-                )
-            ),
+            phrasing.CLIMB_PARTNER_LOGGED,
+            name=name,
+            title=event.payload.get("title") or "Check out the climb.",
         )
 
 
@@ -287,14 +278,9 @@ async def _climb_invited(event: Event) -> None:
     await _push_once(
         session,
         notification,
-        **_as_kwargs(
-            phrasing.pick(
-                phrasing.CLIMB_INVITE,
-                seed=event.payload["target_id"],
-                name=name,
-                title=event.payload.get("title") or "Tap to join.",
-            )
-        ),
+        phrasing.CLIMB_INVITE,
+        name=name,
+        title=event.payload.get("title") or "Tap to join.",
     )
 
 
