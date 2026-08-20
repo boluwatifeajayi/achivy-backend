@@ -37,7 +37,7 @@ jobs:
       JWT_SECRET_KEY: ci-only-secret
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -76,7 +76,7 @@ jobs:
       group: image-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build runtime image
         run: docker build --target runtime -t achivy-api:ci .
@@ -110,7 +110,7 @@ jobs:
       id-token: write   # required to mint the OIDC token for Google
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
