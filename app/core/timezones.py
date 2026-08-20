@@ -51,3 +51,16 @@ def local_hour_of(moment: datetime, timezone: str) -> int:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
     return moment.astimezone(zone_of(timezone)).hour
+
+
+def local_decimal_hour(moment: datetime, timezone: str) -> float:
+    """Local time as a number: 10:30 is 10.5.
+
+    Comparing a window this way handles the timezones offset by 30 or 45
+    minutes, where "is it half past ten" is not a question about the clock's
+    minute hand matching the server's.
+    """
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    local = moment.astimezone(zone_of(timezone))
+    return local.hour + local.minute / 60

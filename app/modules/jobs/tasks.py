@@ -15,9 +15,10 @@ from app.adapters.storage import get_storage
 from app.core.config import settings
 from app.core.database import utcnow
 from app.core.idempotency import IdempotencyKey
-from app.core.timezones import local_hour_of, local_today
+from app.core.timezones import local_decimal_hour, local_hour_of, local_today
 from app.modules.feed.models import Post
 from app.modules.media.models import MediaObject
+from app.modules.notifications import copy as phrasing
 from app.modules.notifications import push as push_service
 from app.modules.notifications import service as notifications
 from app.modules.progress.league import close_due_seasons
@@ -29,16 +30,17 @@ log = logging.getLogger(__name__)
 
 STREAK_RISK_BATCH = 500
 MORNING_NUDGE_BATCH = 500
+PENDING_REMINDER_BATCH = 500
 
 
-async def streak_at_risk(session: AsyncSession) -> dict:
+async def streak_at_risk(session: AsyncSession, now: datetime | None = None) -> dict:
     """Nudge people whose streak dies at local midnight.
 
     Three rules keep this from feeling like nagging: only in the user's own
     evening, only if they have a streak to lose, and never to someone who has
     already done something today.
     """
-    now = datetime.now(UTC)
+    now = now or datetime.now(UTC)
     candidates = list(
         (
             await session.execute(
@@ -84,7 +86,7 @@ async def streak_at_risk(session: AsyncSession) -> dict:
     return {"candidates": len(candidates), "notified": notified}
 
 
-async def morning_nudge(session: AsyncSession) -> dict:
+async def morning_nudge(session: AsyncSession, now: datetime | None = None) -> dict:
     """Nine in the morning, wherever they are, if today's list is empty.
 
     Three conditions keep this from being nagging. It only fires in the user's
@@ -97,7 +99,9 @@ async def morning_nudge(session: AsyncSession) -> dict:
     Once a day is handled by the notification's own collapse bucket rather
     than a second counter.
     """
-    now = datetime.now(UTC)
+    # `now` is injectable so a test can put a user at a specific local time
+    # instead of hunting for a timezone where it happens to be 9am.
+    now = now or datetime.now(UTC)
     dormant_before = now - timedelta(days=settings.morning_nudge_dormant_after_days)
 
     candidates = list(
@@ -152,6 +156,73 @@ async def morning_nudge(session: AsyncSession) -> dict:
         nudged += 1
 
     return {"candidates": len(candidates), "nudged": nudged}
+
+
+async def pending_tasks_reminder(session: AsyncSession, now: datetime | None = None) -> dict:
+    """Mid-morning, if the list was set and nothing has moved.
+
+    Distinct from the 9am nudge, which fires when there is no list at all.
+    This one is for the day that was planned and then not started, which is
+    the more common failure and the one a reminder actually helps with.
+
+    Anyone who has already ticked something off is left alone: they are
+    underway, and telling someone who is underway that they have work left is
+    the fastest way to get notifications turned off.
+    """
+    now = now or datetime.now(UTC)
+    candidates = list(
+        (
+            await session.execute(
+                select(User).where(User.deleted_at.is_(None)).limit(PENDING_REMINDER_BATCH)
+            )
+        ).scalars()
+    )
+
+    reminded = 0
+    for user in candidates:
+        hour = local_decimal_hour(now, user.timezone)
+        if not (settings.pending_reminder_from_hour <= hour < settings.pending_reminder_until_hour):
+            continue
+
+        today = local_today(user.timezone, now)
+        rows = list(
+            (
+                await session.execute(
+                    select(Task).where(Task.user_id == user.id, Task.scheduled_on == today)
+                )
+            ).scalars()
+        )
+        if not rows:
+            continue  # nothing planned — that is the 9am nudge's job, not this one
+        outstanding = [t for t in rows if not t.completed]
+        if not outstanding or len(outstanding) < len(rows):
+            continue  # nothing left, or already underway
+
+        notification = await notifications.notify(
+            session,
+            recipient_id=user.id,
+            actor_id=None,
+            type_="tasks_pending",
+            target_type="user",
+            target_id=user.id,
+        )
+        if notification is None or not getattr(notification, "is_new", False):
+            continue
+
+        variants = (
+            phrasing.PENDING_REMINDER_ONE if len(outstanding) == 1 else phrasing.PENDING_REMINDER
+        )
+        title, body = phrasing.pick(
+            variants,
+            seed=user.id,
+            count=len(outstanding),
+            first=outstanding[0].title,
+            others=len(outstanding) - 1,
+        )
+        await push_service.dispatch(session, notification, title=title, body=body)
+        reminded += 1
+
+    return {"candidates": len(candidates), "reminded": reminded}
 
 
 async def sweep_orphan_media(session: AsyncSession) -> dict:

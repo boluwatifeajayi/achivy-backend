@@ -196,7 +196,7 @@ create_job() {
     --headers="X-Internal-Token=${JOB_TOKEN}" \
     --attempt-deadline=300s --quiet
 }
-create_job achivy-hourly "0 * * * *"  hourly
+create_job achivy-frequent "0,30 * * * *" frequent
 create_job achivy-daily  "0 3 * * *"  daily
 create_job achivy-weekly "0 4 * * 1"  weekly
 

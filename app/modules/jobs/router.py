@@ -21,10 +21,13 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal/jobs", tags=["internal"])
 
 SCOPES = {
-    "hourly": [
-        # Hourly because "9am" and "8pm" mean different instants in different
-        # timezones; each pass picks up whoever it is currently that hour for.
+    # Every 30 minutes, not hourly: "9am" and "10:30" mean different instants
+    # in every timezone, and some are offset by 45 minutes. Each pass picks up
+    # whoever it is currently that time for. The jobs inside are idempotent per
+    # day, so running twice an hour costs nothing but reachability.
+    "frequent": [
         ("morning-nudge", tasks.morning_nudge),
+        ("pending-reminder", tasks.pending_tasks_reminder),
         ("streak-at-risk", tasks.streak_at_risk),
         ("media-sweep", tasks.sweep_orphan_media),
         ("push-receipts", tasks.poll_push_receipts),
@@ -45,7 +48,7 @@ SCOPES = {
 async def tick(
     session: DbSession,
     caller: Annotated[str, Depends(require_job_caller)],
-    scope: Literal["hourly", "daily", "weekly"] = Query(...),
+    scope: Literal["frequent", "daily", "weekly"] = Query(...),
 ) -> dict:
     """Run every job in a scope.
 

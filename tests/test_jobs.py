@@ -8,14 +8,14 @@ JOB_HEADERS = {"X-Internal-Token": "dev-job-token"}
 
 
 async def test_the_endpoint_refuses_anonymous_callers(client):
-    response = await client.post("/v1/internal/jobs/tick?scope=hourly")
+    response = await client.post("/v1/internal/jobs/tick?scope=frequent")
 
     assert response.status_code == 403
 
 
 async def test_a_wrong_token_is_refused(client):
     response = await client.post(
-        "/v1/internal/jobs/tick?scope=hourly", headers={"X-Internal-Token": "guess"}
+        "/v1/internal/jobs/tick?scope=frequent", headers={"X-Internal-Token": "guess"}
     )
 
     assert response.status_code == 403
@@ -23,7 +23,9 @@ async def test_a_wrong_token_is_refused(client):
 
 async def test_a_user_access_token_is_not_enough(client, registered):
     """Being signed in does not make you the scheduler."""
-    response = await client.post("/v1/internal/jobs/tick?scope=hourly", headers=registered["auth"])
+    response = await client.post(
+        "/v1/internal/jobs/tick?scope=frequent", headers=registered["auth"]
+    )
 
     assert response.status_code == 403
 
@@ -34,7 +36,7 @@ async def test_an_unknown_scope_is_rejected(client):
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize("scope", ["hourly", "daily", "weekly"])
+@pytest.mark.parametrize("scope", ["frequent", "daily", "weekly"])
 async def test_each_scope_runs_its_jobs(client, scope):
     response = await client.post(f"/v1/internal/jobs/tick?scope={scope}", headers=JOB_HEADERS)
 
@@ -80,7 +82,7 @@ async def test_orphan_media_is_swept(client, registered, session):
     old.created_at = datetime.now(UTC) - timedelta(hours=3)
     await session.commit()
 
-    body = (await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB_HEADERS)).json()
+    body = (await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB_HEADERS)).json()
 
     assert body["jobs"]["media-sweep"]["deleted"] == 1
 
@@ -100,7 +102,7 @@ async def test_attached_media_survives_the_sweep(client, registered, session):
     kept.created_at = datetime.now(UTC) - timedelta(days=5)
     await session.commit()
 
-    body = (await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB_HEADERS)).json()
+    body = (await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB_HEADERS)).json()
 
     assert body["jobs"]["media-sweep"]["deleted"] == 0
 
@@ -120,7 +122,7 @@ async def test_a_recent_orphan_is_left_alone(client, registered, session):
     )
     await session.commit()
 
-    body = (await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB_HEADERS)).json()
+    body = (await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB_HEADERS)).json()
 
     assert body["jobs"]["media-sweep"]["deleted"] == 0
 
@@ -249,14 +251,14 @@ async def test_streak_at_risk_skips_people_who_already_did_something(client, reg
     session.add(StreakDay(user_id=user.id, local_date=date.today()))
     await session.commit()
 
-    body = (await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB_HEADERS)).json()
+    body = (await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB_HEADERS)).json()
 
     assert body["jobs"]["streak-at-risk"]["notified"] == 0
     assert isinstance(hour, int) and isinstance(now_hour, int)
 
 
 async def test_streak_at_risk_ignores_people_with_no_streak(client, registered):
-    body = (await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB_HEADERS)).json()
+    body = (await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB_HEADERS)).json()
 
     assert body["jobs"]["streak-at-risk"]["notified"] == 0
 
@@ -269,7 +271,7 @@ async def test_recap_generation_runs(client, registered):
 
 async def test_push_receipt_polling_is_deferred(client):
     """Nothing is being sent, so there is nothing to reconcile."""
-    body = (await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB_HEADERS)).json()
+    body = (await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB_HEADERS)).json()
 
     assert body["jobs"]["push-receipts"] == {"skipped": "push is not enabled"}
 

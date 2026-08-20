@@ -30,7 +30,7 @@ def zone_where_it_is_now(hour: int) -> str:
 
 
 async def run_hourly(client):
-    response = await client.post("/v1/internal/jobs/tick?scope=hourly", headers=JOB)
+    response = await client.post("/v1/internal/jobs/tick?scope=frequent", headers=JOB)
     assert response.status_code == 200, response.text
     return response.json()["jobs"]["morning-nudge"]
 

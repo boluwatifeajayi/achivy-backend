@@ -11,6 +11,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import Event, bus
+from app.modules.notifications import copy as phrasing
 from app.modules.notifications import push as push_service
 from app.modules.notifications import service
 from app.modules.notifications.models import Notification
@@ -24,6 +25,12 @@ FOLLOWER_FANOUT_LIMIT = 200
 async def _first_name(session: AsyncSession, user_id: str | None) -> str:
     user = await session.get(User, user_id) if user_id else None
     return (user.name.split(" ")[0] if user and user.name else None) or "Someone"
+
+
+def _as_kwargs(chosen: tuple[str, str]) -> dict[str, str]:
+    """pick() returns a (title, body) pair; _push_once takes them by name."""
+    title, body = chosen
+    return {"title": title, "body": body}
 
 
 async def _push_once(
@@ -101,12 +108,13 @@ async def _post_reacted(event: Event) -> None:
         target_title=event.payload.get("title"),
     )
     name = await _first_name(session, event.payload["actor_id"])
-    await _push_once(
-        session,
-        notification,
-        title=f"{name} reacted to your post",
-        body=event.payload.get("title") or "Tap to see it.",
+    title, body = phrasing.pick(
+        phrasing.POST_REACTION,
+        seed=event.payload["author_id"],
+        name=name,
+        title=event.payload.get("title") or "Tap to see it.",
     )
+    await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("post.commented")
@@ -122,12 +130,13 @@ async def _post_commented(event: Event) -> None:
         target_title=event.payload.get("title"),
     )
     name = await _first_name(session, event.payload["actor_id"])
-    await _push_once(
-        session,
-        notification,
-        title=f"{name} commented on your post",
-        body=event.payload.get("title") or "Tap to read it.",
+    title, body = phrasing.pick(
+        phrasing.POST_COMMENT,
+        seed=event.payload["author_id"],
+        name=name,
+        title=event.payload.get("title") or "Tap to read it.",
     )
+    await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("user.followed")
@@ -142,12 +151,8 @@ async def _user_followed(event: Event) -> None:
         target_id=event.payload["actor_id"],
     )
     name = await _first_name(session, event.payload["actor_id"])
-    await _push_once(
-        session,
-        notification,
-        title="New follower",
-        body=f"{name} started following you.",
-    )
+    title, body = phrasing.pick(phrasing.NEW_FOLLOWER, seed=event.payload["target_id"], name=name)
+    await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("user.nudged")
@@ -163,7 +168,16 @@ async def _user_nudged(event: Event) -> None:
     )
     name = await _first_name(session, event.payload["actor_id"])
     await _push_once(
-        session, notification, title=f"{name} nudged you", body="Someone thinks you're slipping."
+        session,
+        notification,
+        **_as_kwargs(
+            phrasing.pick(
+                phrasing.NUDGE_RECEIVED,
+                seed=event.payload["target_id"],
+                name=name,
+                note=event.payload.get("note") or "They are thinking of you.",
+            )
+        ),
     )
 
 
@@ -188,7 +202,9 @@ async def _task_completed(event: Event) -> None:
             target_title=badge["label"],
         )
         await _push_once(
-            session, notification, title="Badge unlocked", body=f"You earned {badge['label']}."
+            session,
+            notification,
+            **_as_kwargs(phrasing.pick(phrasing.BADGE_EARNED, seed=actor_id, label=badge["label"])),
         )
 
     post_id = event.payload.get("post_id")
@@ -216,12 +232,15 @@ async def _task_completed(event: Event) -> None:
             target_id=post_id,
             target_title=event.payload.get("title"),
         )
-        await _push_once(
-            session,
-            notification,
-            title=f"{name} finished {event.payload.get('title') or 'a task'}",
-            body="Day made. Yours next?",
+        title, body = phrasing.pick(
+            phrasing.FRIEND_COMPLETED,
+            seed=follower_id,
+            # Fetched once above: this loop runs per follower, up to 200.
+            name=name,
+            title=event.payload.get("title") or "a task",
+            streak=event.payload.get("streak") or "",
         )
+        await _push_once(session, notification, title=title, body=body)
 
 
 @bus.on("climb.logged")
@@ -241,8 +260,14 @@ async def _climb_logged(event: Event) -> None:
         await _push_once(
             session,
             notification,
-            title=f"{name} logged a session with you",
-            body=event.payload.get("title") or "Check out the climb.",
+            **_as_kwargs(
+                phrasing.pick(
+                    phrasing.CLIMB_PARTNER_LOGGED,
+                    seed=recipient_id,
+                    name=name,
+                    title=event.payload.get("title") or "Check out the climb.",
+                )
+            ),
         )
 
 
@@ -262,8 +287,14 @@ async def _climb_invited(event: Event) -> None:
     await _push_once(
         session,
         notification,
-        title=f"{name} invited you to climb",
-        body=event.payload.get("title") or "Tap to join.",
+        **_as_kwargs(
+            phrasing.pick(
+                phrasing.CLIMB_INVITE,
+                seed=event.payload["target_id"],
+                name=name,
+                title=event.payload.get("title") or "Tap to join.",
+            )
+        ),
     )
 
 

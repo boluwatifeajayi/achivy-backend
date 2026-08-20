@@ -21,7 +21,7 @@ made; [`../.env.example`](../.env.example) is the full variable reference.
 | Region | `us-central1` |
 | Bucket | `achivy-media-prod` — public **get**, no **list** |
 | Cloud Run | `achivy-api`, min 0 / max 2, 512Mi, secret mounted at `/secrets/env` |
-| Scheduler | `achivy-hourly` / `achivy-daily` / `achivy-weekly`, verified firing |
+| Scheduler | `achivy-frequent` (every 30m) / `achivy-daily` / `achivy-weekly` |
 | Budget | $1 with alerts at 50 / 90 / 100% |
 | Neon | 44 tables migrated and seeded |
 | Email | **restricted to bolu4good@gmail.com** — see below |

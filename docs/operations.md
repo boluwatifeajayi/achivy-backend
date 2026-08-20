@@ -14,7 +14,7 @@ What is running, how to change it, and what to do when it breaks.
 | Database | Neon `neondb`, AWS us-east-2 | pooled for the app, direct for Alembic |
 | Media | GCS `achivy-media-prod` | public **get**, no **list** |
 | Config | Secret Manager `achivy-env` | mounted at `/secrets/env` |
-| Jobs | Cloud Scheduler ×3 | hourly / daily 03:00 / Monday 04:00, all UTC |
+| Jobs | Cloud Scheduler ×3 | every 30m / daily 03:00 / Monday 04:00, all UTC |
 | Images | Artifact Registry `achivy` | keeps the 3 most recent |
 | Email | Gmail SMTP as javeln2026@gmail.com | ~500 recipients/day on a free account |
 | Budget | $1, alerts at 50 / 90 / 100% | notifies, does not stop spending |
@@ -166,7 +166,7 @@ gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.message=
 Run a job by hand:
 
 ```bash
-gcloud scheduler jobs run achivy-hourly --location=us-central1
+gcloud scheduler jobs run achivy-frequent --location=us-central1
 ```
 
 `gcloud scheduler jobs describe` reports `status.code: -1` even for successful
@@ -189,6 +189,7 @@ and makes no network call. It stays that way until there is a device build.
 | Badges | always | once |
 | Streak at risk | always | once, in the user's evening |
 | **Nothing planned today** | always | once, at 9am local |
+| **List set but not started** | always | once, 10:30–11:30 local |
 | **Direct and group messages** | always | see below |
 
 Everything except messages buzzes at most once per collapse bucket — a fifth
@@ -205,9 +206,33 @@ Messages and badges have no toggle of their own, so `pushEnabled` is the only
 way to silence them. A dedicated "direct messages" setting is the obvious next
 addition if that turns out to be too blunt.
 
-The morning nudge only fires when the day's list is genuinely empty, only in
-the user's own 9am, and never for an account that has been quiet for a month.
-A daily push into an abandoned inbox is spam.
+Two separate morning prompts, and they are mutually exclusive by design:
+
+- **9am** — nothing on the list at all. Never for an account quiet for a month,
+  because a daily push into an abandoned inbox is spam.
+- **10:30** — a list was set and nothing has been ticked off. Anyone already
+  underway is skipped: telling someone who has started that they have work left
+  is the fastest way to get notifications turned off.
+
+Nobody gets both in one morning. The 10:30 job ignores an empty list, which is
+the 9am job's business.
+
+The scheduled tick runs **every 30 minutes**, not hourly, because 10:30 is
+unreachable on the hour and some timezones are offset by 45 minutes. Each pass
+picks up whoever it is currently that time for, and every job is idempotent per
+day, so running twice an hour costs reachability and nothing else.
+
+### The copy rotates
+
+The same sentence every morning stops being read within a week, so each type
+has several phrasings and rotates between them — seeded on the recipient and
+the date. Two people get different wording on the same morning; one person gets
+different wording on consecutive mornings.
+
+Deterministic, not random: the same notification re-rendered produces the same
+words, so a retry cannot arrive worded differently from the attempt it is
+retrying. Variants live in `app/modules/notifications/copy.py`, and a test
+asserts none of them can reach a phone with an unfilled `{placeholder}`.
 
 ---
 

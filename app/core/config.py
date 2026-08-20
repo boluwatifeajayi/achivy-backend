@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     # Never nudge an account that stopped using the app; a daily push into a
     # dead inbox is spam, and it is the fastest way to get reported.
     morning_nudge_dormant_after_days: int = 30
+    # Mid-morning reminder for a list that has been set but not started.
+    # A window rather than an instant: the tick runs every 30 minutes and
+    # cannot land on 10:30 exactly in every timezone, including the ones
+    # offset by 45 minutes.
+    pending_reminder_from_hour: float = 10.5
+    pending_reminder_until_hour: float = 11.5
     expo_access_token: str = ""
     expo_push_api_url: str = "https://exp.host/--/api/v2/push/send"
     expo_push_receipt_url: str = "https://exp.host/--/api/v2/push/getPushNotificationReceipts"

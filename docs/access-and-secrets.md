@@ -222,7 +222,7 @@ Scheduler calls one endpoint with a scope and the app fans out:
 
 | Job | Cron | `/internal/jobs/tick?scope=` | Dispatches |
 |---|---|---|---|
-| `achivy-hourly` | `0 * * * *` | `hourly` | streak-at-risk push, media orphan sweep, Expo receipt poll |
+| `achivy-frequent` | `0,30 * * * *` | `frequent` | morning nudge, mid-morning reminder, streak-at-risk, media sweep, receipts |
 | `achivy-daily` | `0 3 * * *` | `daily` | account purge, proof-retention reconcile |
 | `achivy-weekly` | `0 4 * * 1` | `weekly` | league rollover, weekly recap |
 

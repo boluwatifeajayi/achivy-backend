@@ -404,7 +404,10 @@ async def test_following_someone_sends_a_push(client, registered, theo):
 
     assert len(sender.sent) == 1
     assert sender.sent[0].to == "ExponentPushToken[test]"
-    assert "Theo" in sender.sent[0].body
+    # Copy rotates, and some phrasings put the name in the title rather than
+    # the body. What matters is that the push says who followed.
+    push = sender.sent[0]
+    assert "Theo" in f"{push.title} {push.body}"
 
 
 async def test_a_second_reaction_the_same_day_does_not_push_twice(client, registered, theo, rosa):
@@ -425,3 +428,52 @@ async def test_a_second_reaction_the_same_day_does_not_push_twice(client, regist
     await client.post(f"/v1/posts/{post['id']}/like", headers=rosa["auth"])
 
     assert len(sender.sent) == 1
+
+
+async def test_push_copy_is_not_identical_every_time(client, registered, session):
+    """The same sentence every morning stops being read within a week."""
+    from datetime import date
+
+    from app.modules.notifications.copy import MORNING_NUDGE, pick
+
+    across_days = {
+        pick(MORNING_NUDGE, seed=registered["user"]["id"], day=date(2026, 8, d))
+        for d in range(1, 29)
+    }
+    across_people = {
+        pick(MORNING_NUDGE, seed=f"user-{i}", day=date(2026, 8, 20)) for i in range(30)
+    }
+
+    assert len(across_days) > 1, "one person sees the same words every day"
+    assert len(across_people) > 1, "everyone gets the same words on the same day"
+
+
+async def test_the_same_notification_renders_the_same_words_twice():
+    """Deterministic, not random: a retry must not arrive worded differently
+    from the attempt it is retrying."""
+    from datetime import date
+
+    from app.modules.notifications.copy import STREAK_AT_RISK, pick
+
+    first = pick(STREAK_AT_RISK, seed="user-a", day=date(2026, 8, 20), streak=12)
+    second = pick(STREAK_AT_RISK, seed="user-a", day=date(2026, 8, 20), streak=12)
+
+    assert first == second
+
+
+async def test_copy_never_leaves_an_unfilled_placeholder():
+    """A push reading "Your {streak} day streak" is worse than a plain one."""
+    from app.modules.notifications import copy as phrasing
+
+    every_variant = [
+        v
+        for name in dir(phrasing)
+        if name.isupper() and isinstance(getattr(phrasing, name), list)
+        for v in getattr(phrasing, name)
+    ]
+    assert len(every_variant) > 20
+
+    for variants in [[v] for v in every_variant]:
+        title, body = phrasing.pick(variants, seed="x")
+        assert "{" not in title and "}" not in title, title
+        assert "{" not in body and "}" not in body, body

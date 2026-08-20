@@ -527,7 +527,7 @@ code(
 )
 code(
     "job endpoint rejects a user token",
-    call("POST", "/internal/jobs/tick?scope=hourly", {}, bolu)[0],
+    call("POST", "/internal/jobs/tick?scope=frequent", {}, bolu)[0],
     403,
 )
 
