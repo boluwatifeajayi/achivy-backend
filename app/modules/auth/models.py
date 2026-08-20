@@ -28,6 +28,11 @@ class RefreshToken(Base, TimestampMixin):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # What this token was rotated into. Whether that replacement was ever used
+    # is how a lost response is told apart from a stolen token: a thief uses
+    # what they were given, a client that never received it cannot.
+    replaced_by_id: Mapped[str | None] = mapped_column(String(36))
+
 
 class PasswordResetToken(Base, TimestampMixin):
     __tablename__ = "password_reset_tokens"

@@ -68,21 +68,30 @@ async def create_user(
 
 
 async def issue_session(
-    session: AsyncSession, user: User, family_id: str | None = None
+    session: AsyncSession,
+    user: User,
+    family_id: str | None = None,
+    replaces: RefreshToken | None = None,
 ) -> tuple[str, str, int]:
     """Returns (access_token, refresh_token, expires_in)."""
     access, expires_in = create_access_token(user.id)
     raw_refresh, refresh_hash = generate_refresh_token()
 
-    session.add(
-        RefreshToken(
-            user_id=user.id,
-            token_hash=refresh_hash,
-            family_id=family_id or new_id(),
-            expires_at=utcnow() + timedelta(days=settings.refresh_token_ttl_days),
-        )
+    issued = RefreshToken(
+        user_id=user.id,
+        token_hash=refresh_hash,
+        family_id=family_id or new_id(),
+        expires_at=utcnow() + timedelta(days=settings.refresh_token_ttl_days),
     )
+    session.add(issued)
     await session.flush()
+
+    # Recording what replaced what is what lets a lost rotation be told apart
+    # from a stolen token later.
+    if replaces is not None:
+        replaces.replaced_by_id = issued.id
+        await session.flush()
+
     return access, raw_refresh, expires_in
 
 
@@ -108,16 +117,41 @@ async def rotate_refresh_token(session: AsyncSession, raw_token: str) -> tuple[U
         raise TokenInvalid("Please sign in again.")
 
     if token.used_at is not None:
-        # A spent token came back: treat it as theft and kill the family.
-        #
-        # The commit is load-bearing. Raising unwinds the request, and the
-        # session dependency rolls back on exception — so without committing
-        # first, the revocation is discarded and the stolen token keeps
-        # working. Persist the revocation, then reject.
-        await _revoke_family(session, token.family_id)
-        await session.commit()
-        log.warning("refresh token reuse detected for family %s", token.family_id)
-        raise TokenInvalid("Please sign in again.")
+        # A spent token came back. That is either a theft or a rotation whose
+        # response never reached the client, and the difference is visible:
+        # whoever holds the replacement is the one who received it.
+        replacement = (
+            await session.get(RefreshToken, token.replaced_by_id) if token.replaced_by_id else None
+        )
+        lost_in_transit = (
+            replacement is not None
+            and replacement.used_at is None
+            and replacement.revoked_at is None
+        )
+
+        if lost_in_transit:
+            # Nobody ever used what we handed out, so nobody else has it. The
+            # client is retrying with the last token it managed to store —
+            # after a dropped response, a failed write, or being killed before
+            # it could persist. Logging that person out costs them their
+            # session and protects nothing.
+            replacement.revoked_at = utcnow()
+            log.info(
+                "refresh retried after a lost rotation; recovering family %s",
+                token.family_id,
+            )
+        else:
+            # The replacement was used, so two parties hold tokens from this
+            # family. Which one is the thief is unknowable, so neither keeps
+            # the session.
+            #
+            # The commit is load-bearing. Raising unwinds the request and the
+            # session dependency rolls back on exception, so without it the
+            # revocation is discarded and the stolen token keeps working.
+            await _revoke_family(session, token.family_id)
+            await session.commit()
+            log.warning("refresh token reuse detected for family %s", token.family_id)
+            raise TokenInvalid("Please sign in again.")
 
     if token.expires_at <= utcnow():
         raise TokenInvalid("Please sign in again.")
@@ -127,7 +161,9 @@ async def rotate_refresh_token(session: AsyncSession, raw_token: str) -> tuple[U
         raise TokenInvalid("That account is no longer available.")
 
     token.used_at = utcnow()
-    access, raw_refresh, expires_in = await issue_session(session, user, family_id=token.family_id)
+    access, raw_refresh, expires_in = await issue_session(
+        session, user, family_id=token.family_id, replaces=token
+    )
     return user, access, raw_refresh, expires_in
 
 

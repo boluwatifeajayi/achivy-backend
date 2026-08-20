@@ -38,26 +38,66 @@ async def test_refresh_rotates_the_token(client, registered):
     ).status_code == 200
 
 
-async def test_reusing_a_spent_refresh_token_revokes_the_whole_family(client, registered):
-    """The security-critical one.
+async def test_a_retry_after_a_lost_rotation_keeps_the_session(client, registered):
+    """The response to a rotation does not always reach the phone.
 
-    A refresh token may be redeemed exactly once. If a spent token comes back,
-    the only explanations are a replay or a theft, and we cannot tell which —
-    so every token in the family dies and the real user signs in again.
+    A dropped connection, a failed write to secure storage, the app being
+    killed — and the client comes back later with the last token it managed to
+    keep, which the server has already spent. Nobody ever used the replacement,
+    so nobody else can be holding it, and logging that person out protects
+    nothing while costing them their session. This happened twice in
+    production before it was handled: tokens twelve minutes and four hours
+    stale, replacements never used.
     """
     first = (
         await client.post("/v1/auth/refresh", json={"refreshToken": registered["refresh"]})
-    ).json()["refreshToken"]
+    ).json()
 
-    # The attacker (or a buggy client) replays the original.
+    # The client never received `first`, so it retries with what it still has.
+    retry = await client.post("/v1/auth/refresh", json={"refreshToken": registered["refresh"]})
+
+    assert retry.status_code == 200
+    recovered = retry.json()["refreshToken"]
+    assert recovered != first["refreshToken"]
+
+    # The session continues on the recovered token.
+    again = await client.post("/v1/auth/refresh", json={"refreshToken": recovered})
+    assert again.status_code == 200
+
+
+async def test_the_orphaned_replacement_is_retired(client, registered):
+    """Recovery must not leave two live tokens behind: the one nobody received
+    is revoked as part of handing out its successor."""
+    orphan = (
+        await client.post("/v1/auth/refresh", json={"refreshToken": registered["refresh"]})
+    ).json()["refreshToken"]
+    await client.post("/v1/auth/refresh", json={"refreshToken": registered["refresh"]})
+
+    response = await client.post("/v1/auth/refresh", json={"refreshToken": orphan})
+
+    assert response.status_code == 401
+
+
+async def test_reuse_after_the_replacement_was_used_kills_the_family(client, registered):
+    """The theft case, and the reason the rule is about use rather than time.
+
+    Once the replacement has been used, two parties hold tokens from this
+    family. Which one is the thief is unknowable, so neither keeps the session.
+    """
+    second = (
+        await client.post("/v1/auth/refresh", json={"refreshToken": registered["refresh"]})
+    ).json()["refreshToken"]
+    third = (await client.post("/v1/auth/refresh", json={"refreshToken": second})).json()[
+        "refreshToken"
+    ]
+
+    # The original comes back after the chain has moved on twice.
     replay = await client.post("/v1/auth/refresh", json={"refreshToken": registered["refresh"]})
+
     assert replay.status_code == 401
     assert replay.json()["error"]["code"] == "token_invalid"
-
-    # ...and the legitimately-rotated token is now dead too. That is the point:
-    # we cannot tell victim from thief, so nobody keeps the session.
-    after = await client.post("/v1/auth/refresh", json={"refreshToken": first})
-    assert after.status_code == 401
+    # And the whole family dies with it: victim and thief are indistinguishable.
+    assert (await client.post("/v1/auth/refresh", json={"refreshToken": third})).status_code == 401
 
 
 async def test_unknown_refresh_token_is_rejected(client, registered):
