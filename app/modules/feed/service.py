@@ -373,14 +373,32 @@ async def report_post(session: AsyncSession, viewer: User, post_id: str, reason:
 
 
 async def feed_for_authors(
-    session: AsyncSession, viewer: User, authors: list[str], cursor: str | None, limit: int
+    session: AsyncSession,
+    viewer: User,
+    authors: list[str],
+    cursor: str | None,
+    limit: int,
+    *,
+    photos_only: bool = False,
 ) -> dict:
-    """Same keyset query as the main feed, scoped to a fixed set of authors."""
+    """Same keyset query as the main feed, scoped to a fixed set of authors.
+
+    `photos_only` filters in SQL rather than leaving it to the caller. A proof
+    grid that fetched mixed pages and dropped the text-only rows would return
+    short pages — sometimes empty ones, with `nextCursor` still set — and an
+    infinite scroll cannot tell that apart from the end of the list.
+
+    Posts past PROOF_RETENTION_DAYS have had `photo_url` nulled by the
+    retention job, so they fall out of this filter on their own and the grid
+    ends where the surviving photos do.
+    """
     if not authors:
         return {"data": [], "next_cursor": None}
 
     hidden = await blocked_ids(session, viewer.id)
     conditions = [Post.deleted_at.is_(None), Post.author_id.in_(set(authors))]
+    if photos_only:
+        conditions.append(Post.photo_url.is_not(None))
     if hidden:
         conditions.append(Post.author_id.not_in(hidden))
 

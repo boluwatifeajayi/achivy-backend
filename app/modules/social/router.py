@@ -1,9 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response, status
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.errors import NotFound
+from app.modules.feed.router import _post_out
+from app.modules.feed.schemas import FeedPage, FeedPostItem
 from app.modules.social import service
 from app.modules.social.schemas import (
     ContactsMatchIn,
@@ -68,6 +70,40 @@ async def list_following_of(
     """People this user follows — profile-implied, TASKS.md line 427."""
     found = await service.following(session, user_id, limit=limit)
     return [UserOut.from_user(u, viewer=user) for u in found]
+
+
+@router.get("/users/{user_id}/posts", response_model=FeedPage)
+async def list_user_posts(
+    user_id: str,
+    user: CurrentUser,
+    session: DbSession,
+    filter: Literal["all", "proof"] = Query("all"),
+    cursor: str | None = Query(None),
+    limit: int = Query(24, ge=1, le=50),
+) -> FeedPage:
+    """One person's posts, newest first, keyset-paginated.
+
+    The profile's `recentProof` is a three-thumbnail preview and there was no
+    way to ask for the fourth. This is that way: `filter=proof` backs the
+    profile grid, `filter=all` is the whole timeline.
+
+    Same envelope and same item shape as `GET /feed`, so a tapped tile opens
+    the existing viewer with a real post rather than a thumbnail that has no
+    likes, comments or author on it.
+    """
+    from app.modules.feed import service as feed_service
+
+    await service.visible_user(session, user, user_id)
+    page = await feed_service.feed_for_authors(
+        session, user, [user_id], cursor, limit, photos_only=filter == "proof"
+    )
+    return FeedPage(
+        data=[
+            FeedPostItem(post=_post_out(item["post"], item["author"], user, item))
+            for item in page["data"]
+        ],
+        next_cursor=page["next_cursor"],
+    )
 
 
 @router.get("/users/requests", response_model=list[FollowRequestOut])

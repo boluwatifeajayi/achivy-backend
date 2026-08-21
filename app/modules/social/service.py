@@ -18,6 +18,7 @@ from app.modules.users.models import User, UserSettings
 log = logging.getLogger(__name__)
 
 MUTUAL_PREVIEW = 3
+PROOF_PREVIEW = 3
 NUDGE_WINDOW_HOURS = 24
 
 
@@ -400,14 +401,26 @@ async def nudge(
     return target
 
 
-async def profile(session: AsyncSession, viewer: User, target_id: str) -> dict:
-    """A friend's profile plus the relationship context the screen shows."""
+async def visible_user(session: AsyncSession, viewer: User, target_id: str) -> User:
+    """The target of a profile-scoped read, or 404.
+
+    Every endpoint hanging off /users/{id} has to answer the same two
+    questions before it reads anything, and they have to answer them the same
+    way — a profile that 404s while its posts endpoint 200s leaks exactly what
+    the block was meant to hide.
+    """
     target = await session.get(User, target_id)
     if target is None or not target.is_active:
         raise NotFound("That person no longer exists.")
     if await is_blocked_either_way(session, viewer.id, target_id):
         # Mutual invisibility means "does not exist", not "you are blocked".
         raise NotFound("That person no longer exists.")
+    return target
+
+
+async def profile(session: AsyncSession, viewer: User, target_id: str) -> dict:
+    """A friend's profile plus the relationship context the screen shows."""
+    target = await visible_user(session, viewer, target_id)
 
     from app.modules.feed.models import Post
     from app.modules.tasks.models import Task, TaskCompletion
@@ -432,11 +445,14 @@ async def profile(session: AsyncSession, viewer: User, target_id: str) -> dict:
     )
     shared_task = shared.scalars().first()
 
+    # A preview strip, not the gallery: three thumbnails that arrive with the
+    # profile payload so the grid has something to paint before its own first
+    # page lands. GET /users/{id}/posts?filter=proof is the paginated one.
     proof = await session.execute(
         select(Post)
         .where(Post.author_id == target_id, Post.photo_url.is_not(None), Post.deleted_at.is_(None))
         .order_by(Post.created_at.desc())
-        .limit(3)
+        .limit(PROOF_PREVIEW)
     )
     recent_proof = [
         {"post_id": p.id, "url": p.photo_url, "blurhash": p.photo_blurhash} for p in proof.scalars()

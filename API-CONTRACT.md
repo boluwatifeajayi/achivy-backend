@@ -838,6 +838,43 @@ A friend's profile. Adds the relationship context the screen shows:
 }
 ```
 
+`recentProof` is a **preview**, fixed at three thumbnails so the grid has
+something to paint while its own first page is in flight. It is not the
+gallery — see below.
+
+### `GET /users/:id/posts`
+
+One person's posts, newest first, cursor-paginated. The profile's proof grid
+pages through this; without it `recentProof` was the entire reachable set and
+a fourth photo could not be asked for.
+
+| Param | | |
+|---|---|---|
+| `filter` | `proof` \| `all` | `proof` returns only posts that still have a photo. Defaults to `all`. |
+| `cursor` | | Opaque keyset cursor from the previous page's `nextCursor`. |
+| `limit` | | Defaults to 24, caps at 50. |
+
+Same envelope and same item shape as `GET /feed`, so a tapped tile opens the
+post viewer with a real post rather than a thumbnail with no author, likes or
+comments on it:
+
+```jsonc
+{ "data": [{ "type": "post", "post": Post }], "nextCursor": "eyJ0Ijoi..." | null }
+```
+
+`404` for a user who does not exist, is deleted, or is blocked in either
+direction — the same answer `GET /users/:id` gives, so the endpoints cannot be
+compared to detect a block.
+
+The filter is applied in SQL rather than left to the client. A client that
+fetched mixed pages and dropped the text-only rows would get short pages —
+sometimes empty ones, with `nextCursor` still set — and an infinite scroll
+cannot tell that apart from the end of the list.
+
+Photos past `PROOF_RETENTION_DAYS` have had `photoUrl` nulled by the retention
+job, so they leave the `proof` filter on their own and the gallery ends where
+the surviving photos do.
+
 ### `GET /users/suggested`
 
 Who to follow when the feed is empty, without needing anything typed. Excludes
