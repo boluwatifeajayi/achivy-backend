@@ -8,6 +8,10 @@ from app.modules.tasks.schemas import TaskOut
 from app.modules.users.schemas import UserOut
 
 
+class ReportUserIn(Schema):
+    reason: str = Field(min_length=1, max_length=120)
+
+
 class ProofThumbOut(Schema):
     post_id: str
     url: str

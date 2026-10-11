@@ -1,0 +1,31 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<h1 class="text" style="margin:0 0 14px;font-size:23px;line-height:30px;font-weight:700;letter-spacing:-0.3px;color:#14131a;">
+  Confirm deleting your account
+</h1>
+<p class="text" style="margin:0 0 26px;font-size:15px;line-height:24px;color:#3d3b45;">
+  Hi {{ first_name }}, someone asked to delete your Achivy account. To confirm it was you,
+  enter this code in the app. It expires in {{ expires_minutes }} minutes.
+</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;">
+  <tr>
+    <td class="tile" align="center" style="background-color:#f7f6f9;border-radius:10px;padding:20px 16px;">
+      <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:34px;
+                   line-height:40px;font-weight:700;letter-spacing:10px;color:#14131a;">{{ code }}</span>
+    </td>
+  </tr>
+</table>
+
+<p class="muted" style="margin:0 0 20px;font-size:13px;line-height:21px;color:#77747f;">
+  Once you confirm, your account is hidden straight away and permanently deleted after 30 days.
+</p>
+
+<hr class="rule" style="border:none;border-top:1px solid #e5e3ea;margin:0 0 20px;">
+
+<p class="muted" style="margin:0;font-size:13px;line-height:21px;color:#77747f;">
+  Didn't ask for this? Don't enter the code and nothing happens. Change your password, because
+  someone may have access to your account.
+</p>
+{% endblock %}
+{% block footer %}You are receiving this because someone asked to delete the Achivy account for {{ email }}.{% endblock %}

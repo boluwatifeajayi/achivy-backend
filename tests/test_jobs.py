@@ -132,8 +132,9 @@ async def test_accounts_are_purged_after_the_grace_window(client, registered, se
 
     from app.modules.users.models import User
 
-    await client.delete("/v1/account", headers=registered["auth"])
+    # Deletion is immediate now; the job only collects rows soft-deleted before that.
     user = await session.get(User, registered["user"]["id"])
+    user.deleted_at = datetime.now(UTC) - timedelta(days=30)
     user.purge_at = datetime.now(UTC) - timedelta(minutes=1)
     await session.commit()
 
@@ -146,8 +147,13 @@ async def test_accounts_are_purged_after_the_grace_window(client, registered, se
     assert remaining is None
 
 
-async def test_an_account_inside_the_grace_window_survives(client, registered):
-    await client.delete("/v1/account", headers=registered["auth"])
+async def test_an_account_inside_the_grace_window_survives(client, registered, session):
+    from app.modules.users.models import User
+
+    user = await session.get(User, registered["user"]["id"])
+    user.deleted_at = datetime.now(UTC)
+    user.purge_at = datetime.now(UTC) + timedelta(days=29)
+    await session.commit()
 
     body = (await client.post("/v1/internal/jobs/tick?scope=daily", headers=JOB_HEADERS)).json()
 

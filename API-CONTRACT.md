@@ -446,18 +446,35 @@ Revokes the presented refresh token. Always `204`, even if already revoked.
 
 ### `POST /auth/password/forgot` · public
 
-Body `{ email }`. Always returns `204`, whether or not the address exists — the screen says
-"we'll send a link" regardless, and doing otherwise leaks membership.
+Body `{ email }`. Emails a 6-digit one-time code (15-minute expiry). Always returns `204`, whether
+or not the address exists — the screen says "we'll email a code" regardless, and doing otherwise
+leaks membership. Asking again retires any earlier code.
+
+### `POST /auth/password/verify` · public
+
+Body `{ email, code }`. `204` if the code is currently valid, without spending it — lets the app
+confirm the code before asking for the new password. A wrong code is `401 token_invalid` and counts
+as an attempt.
 
 ### `POST /auth/password/reset` · public
 
-Body `{ token, password }`. Single-use token, 1-hour expiry. Revokes all sessions on success.
+Body `{ email, code, password }`. Single-use code. Revokes all sessions on success. A code stops
+working after 5 wrong guesses (even for the right code afterwards), so ask for a new one. Unknown
+address, wrong, expired and locked codes all return the same `401 token_invalid`. A malformed code
+(not 6 digits) is `400` with `field: "code"`.
 
-### `DELETE /account`
+### `POST /account/delete/code`
 
-The Danger Zone row in Settings. Soft-deletes immediately (the account stops appearing everywhere)
-and hard-deletes after a 30-day grace window. Returns `202` with
-`{ "purgeAt": "2026-09-17T..." }`.
+Signed in. Emails a 6-digit one-time code (15-minute expiry) to the account address to confirm a
+deletion. `204`. Rate-limited.
+
+### `POST /account/delete`
+
+Body `{ code }`. Permanently deletes the account **immediately** — the user row and everything that
+hangs off it (sessions, posts, comments, messages, follows, blocks). There is no grace window and
+nothing to recover; the email and handle are free to sign up with again. Returns `204`. A wrong,
+expired or locked code (5 wrong guesses) is `401 token_invalid`. Replaces the old unconfirmed
+`DELETE /account`, which no longer exists.
 
 ---
 
@@ -1225,3 +1242,12 @@ schema hardens.
 8. **Timezone changes.** If a user flies from Lagos to Berlin mid-streak, does the streak day
    shift? *Recommendation:* pin the zone at signup, let the user change it in Settings, and never
    infer it from the device silently.
+
+
+### `GET /users/blocked`
+
+People *you* blocked, newest first. Never lists people who blocked you.
+
+### `POST /users/{id}/report`
+
+Body `{ reason }`. `204`. Reports a person for abuse.

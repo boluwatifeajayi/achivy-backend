@@ -125,6 +125,68 @@ async def test_marking_read_zeroes_the_counter(client, registered, theo):
     assert inbox[0]["unreadCount"] == 0
 
 
+async def test_replying_clears_your_own_unread(client, registered, theo):
+    thread = await open_thread(client, registered["auth"], theo["user"]["id"])
+    await client.post(
+        f"/v1/conversations/{thread['id']}/messages",
+        json={"type": "text", "text": "hi"},
+        headers=registered["auth"],
+    )
+    # Theo never opens the thread, just answers it.
+    await client.post(
+        f"/v1/conversations/{thread['id']}/messages",
+        json={"type": "text", "text": "hey"},
+        headers=theo["auth"],
+    )
+
+    theirs = (await client.get("/v1/conversations", headers=theo["auth"])).json()
+    mine = (await client.get("/v1/conversations", headers=registered["auth"])).json()
+
+    assert theirs[0]["unreadCount"] == 0, "replying means you've caught up"
+    assert mine[0]["unreadCount"] == 1
+
+
+async def test_reading_up_to_a_message_keeps_later_ones_unread(client, registered, theo):
+    thread = await open_thread(client, registered["auth"], theo["user"]["id"])
+    ids = []
+    for text in ("one", "two", "three"):
+        sent = await client.post(
+            f"/v1/conversations/{thread['id']}/messages",
+            json={"type": "text", "text": text},
+            headers=registered["auth"],
+        )
+        ids.append(sent.json()["id"])
+
+    await client.post(
+        f"/v1/conversations/{thread['id']}/read",
+        json={"upToMessageId": ids[0]},
+        headers=theo["auth"],
+    )
+
+    inbox = (await client.get("/v1/conversations", headers=theo["auth"])).json()
+    assert inbox[0]["unreadCount"] == 2
+
+
+async def test_inbox_is_ordered_most_recent_first(client, registered, theo, signup_payload):
+    other = (
+        await client.post(
+            "/v1/auth/signup",
+            json=signup_payload(email="mira@hey.com", name="Mira Okoye", handle="mira"),
+        )
+    ).json()["user"]
+    first = await open_thread(client, registered["auth"], theo["user"]["id"])
+    second = await open_thread(client, registered["auth"], other["id"])
+    for thread in (first, second, first):
+        await client.post(
+            f"/v1/conversations/{thread['id']}/messages",
+            json={"type": "text", "text": "yo"},
+            headers=registered["auth"],
+        )
+
+    inbox = (await client.get("/v1/conversations", headers=registered["auth"])).json()
+    assert [c["id"] for c in inbox] == [first["id"], second["id"]]
+
+
 async def test_inbox_carries_a_preview(client, registered, theo):
     thread = await open_thread(client, registered["auth"], theo["user"]["id"])
     await client.post(
@@ -257,3 +319,31 @@ async def test_blocking_hides_the_thread_and_stops_messages(client, registered, 
         headers=theo["auth"],
     )
     assert blocked_send.status_code == 404
+
+
+async def test_a_blocked_members_group_messages_are_hidden(client, registered, theo, seeded_groups):
+    for auth in (registered["auth"], theo["auth"]):
+        await client.post("/v1/groups/morning-club/membership", headers=auth)
+    room = (
+        await client.post(
+            "/v1/conversations", json={"groupId": "morning-club"}, headers=registered["auth"]
+        )
+    ).json()
+    await client.post("/v1/conversations", json={"groupId": "morning-club"}, headers=theo["auth"])
+    for auth, text in ((registered["auth"], "hello all"), (theo["auth"], "theo says hi")):
+        await client.post(
+            f"/v1/conversations/{room['id']}/messages",
+            json={"type": "text", "text": text},
+            headers=auth,
+        )
+
+    before = (
+        await client.get(f"/v1/conversations/{room['id']}/messages", headers=registered["auth"])
+    ).json()["data"]
+    await client.post(f"/v1/users/{theo['user']['id']}/block", headers=registered["auth"])
+    after = (
+        await client.get(f"/v1/conversations/{room['id']}/messages", headers=registered["auth"])
+    ).json()["data"]
+
+    assert {m["text"] for m in before} == {"hello all", "theo says hi"}
+    assert {m["text"] for m in after} == {"hello all"}

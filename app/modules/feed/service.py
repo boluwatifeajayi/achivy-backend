@@ -277,11 +277,15 @@ async def list_comments(
 ) -> dict:
     await visible_post(session, viewer, post_id)
 
+    # Comments from anyone blocked (either way) are hidden, replies included.
+    hidden = await blocked_ids(session, viewer.id)
     conditions = [
         Comment.post_id == post_id,
         Comment.parent_id.is_(None),
         Comment.deleted_at.is_(None),
     ]
+    if hidden:
+        conditions.append(Comment.author_id.not_in(hidden))
     after = decode_cursor(cursor)
     if after is not None:
         created_at, comment_id = after
@@ -314,6 +318,7 @@ async def list_comments(
                 .where(
                     Comment.parent_id.in_([c.id for c, _ in rows]),
                     Comment.deleted_at.is_(None),
+                    *([Comment.author_id.not_in(hidden)] if hidden else []),
                 )
                 .order_by(Comment.created_at)
             )

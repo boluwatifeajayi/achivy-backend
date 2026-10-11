@@ -80,8 +80,8 @@ async def test_the_limit_still_fills_after_exclusions(client, registered, others
     assert len(found) == 2
 
 
-async def test_a_deleted_account_is_not_suggested(client, registered, others):
-    await client.delete("/v1/account", headers=others[0]["auth"])
+async def test_a_deleted_account_is_not_suggested(client, registered, others, delete_account):
+    await delete_account(others[0]["auth"])
 
     found = await suggested(client, registered["auth"])
 

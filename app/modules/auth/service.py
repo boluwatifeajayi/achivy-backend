@@ -1,9 +1,10 @@
 """Auth: signup, sessions, refresh rotation, password reset."""
 
+import hmac
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +15,8 @@ from app.core.deps import get_user_by_email, get_user_by_handle
 from app.core.errors import EmailTaken, HandleTaken, InvalidCredentials, TokenInvalid
 from app.core.security import (
     create_access_token,
+    generate_otp,
     generate_refresh_token,
-    generate_url_token,
     hash_password,
     hash_token,
     new_id,
@@ -25,8 +26,6 @@ from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.users.models import User, UserSettings
 
 log = logging.getLogger(__name__)
-
-ACCOUNT_GRACE_DAYS = 30
 
 
 async def create_user(
@@ -196,41 +195,117 @@ async def revoke_all_sessions(session: AsyncSession, user_id: str) -> None:
         token.revoked_at = utcnow()
 
 
+RESET_CODE_MAX_ATTEMPTS = 5
+PURPOSE_PASSWORD_RESET = "password_reset"
+PURPOSE_ACCOUNT_DELETE = "account_delete"
+
+
+def _code_hash(user_id: str, purpose: str, code: str) -> str:
+    # Bound to the user and the purpose: with only a million possible codes,
+    # two people will share one, and a bare hash would let one person's code
+    # match the other's row — or a reset code authorise a deletion.
+    return hash_token(f"{purpose}:{user_id}:{code}")
+
+
+async def _issue_code(session: AsyncSession, user: User, purpose: str) -> str:
+    # One live code per purpose at a time — asking again retires the earlier
+    # one, so a stale email can't be used once a fresh code is on its way.
+    await session.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.purpose == purpose,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=utcnow())
+    )
+
+    code = generate_otp()
+    session.add(
+        PasswordResetToken(
+            user_id=user.id,
+            purpose=purpose,
+            token_hash=_code_hash(user.id, purpose, code),
+            expires_at=utcnow() + timedelta(minutes=settings.password_reset_ttl_minutes),
+        )
+    )
+    await session.flush()
+    return code
+
+
+async def _check_code(
+    session: AsyncSession, user: User, purpose: str, code: str
+) -> PasswordResetToken:
+    # One message for every failure — wrong code, expired, locked out — so the
+    # response says nothing beyond "that didn't work".
+    invalid = TokenInvalid("That code isn't right, or it has expired. Ask for a new one.")
+
+    result = await session.execute(
+        select(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.purpose == purpose,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .order_by(PasswordResetToken.created_at.desc())
+        .limit(1)
+    )
+    token = result.scalar_one_or_none()
+    if token is None or token.expires_at <= utcnow() or token.attempts >= RESET_CODE_MAX_ATTEMPTS:
+        raise invalid
+
+    if not hmac.compare_digest(token.token_hash, _code_hash(user.id, purpose, code.strip())):
+        token.attempts += 1
+        # The request is about to fail, and the session rolls back on an
+        # exception — commit first or the wrong guess is never counted and the
+        # cap is decoration.
+        await session.commit()
+        raise invalid
+
+    return token
+
+
 async def start_password_reset(session: AsyncSession, email: str) -> None:
     """Always silent about whether the address exists."""
     user = await get_user_by_email(session, email)
     if user is None or not user.is_active:
         return
 
-    raw, token_hash = generate_url_token()
-    session.add(
-        PasswordResetToken(
-            user_id=user.id,
-            token_hash=token_hash,
-            expires_at=utcnow() + timedelta(minutes=settings.password_reset_ttl_minutes),
-        )
-    )
-    await session.flush()
-
-    link = settings.password_reset_link_template.format(token=raw)
-    await get_mailer().send(messages.password_reset(to=user.email, name=user.name, reset_url=link))
+    code = await _issue_code(session, user, PURPOSE_PASSWORD_RESET)
+    await get_mailer().send(messages.password_reset(to=user.email, name=user.name, code=code))
 
 
-async def finish_password_reset(session: AsyncSession, raw_token: str, password: str) -> None:
-    result = await session.execute(
-        select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_token(raw_token))
-    )
-    token = result.scalar_one_or_none()
-    if token is None or token.used_at is not None or token.expires_at <= utcnow():
-        raise TokenInvalid("That reset link is no longer valid.")
-
-    user = await session.get(User, token.user_id)
+async def _reset_user_and_token(
+    session: AsyncSession, email: str, code: str
+) -> tuple[User, PasswordResetToken]:
+    user = await get_user_by_email(session, email)
     if user is None or not user.is_active:
-        raise TokenInvalid("That reset link is no longer valid.")
+        # Same answer as a wrong code — nothing here says whether the address exists.
+        raise TokenInvalid("That code isn't right, or it has expired. Ask for a new one.")
+    return user, await _check_code(session, user, PURPOSE_PASSWORD_RESET, code)
+
+
+async def verify_password_reset_code(session: AsyncSession, email: str, code: str) -> None:
+    """Checks a code without spending it, so the app can confirm it before
+    asking for the new password. Wrong guesses still count."""
+    await _reset_user_and_token(session, email, code)
+
+
+async def finish_password_reset(
+    session: AsyncSession, email: str, code: str, password: str
+) -> None:
+    user, token = await _reset_user_and_token(session, email, code)
 
     user.password_hash = hash_password(password)
     token.used_at = utcnow()
     await revoke_all_sessions(session, user.id)
+
+
+async def start_account_deletion(session: AsyncSession, user: User) -> None:
+    """Emails the code that confirms a deletion. Signed-in only — and still
+    needs the code, so a borrowed unlocked phone can't delete the account."""
+    code = await _issue_code(session, user, PURPOSE_ACCOUNT_DELETE)
+    await get_mailer().send(messages.account_delete_code(to=user.email, name=user.name, code=code))
 
 
 async def handle_suggestions(session: AsyncSession, handle: str) -> list[str]:
@@ -244,32 +319,39 @@ async def handle_suggestions(session: AsyncSession, handle: str) -> list[str]:
     return [c for c in candidates if c not in taken][:3]
 
 
-async def soft_delete_account(session: AsyncSession, user: User) -> datetime:
+async def delete_account(session: AsyncSession, user: User, code: str) -> None:
     """The Danger Zone row in Settings.
 
-    Disappears everywhere immediately, is recoverable by support during the
-    grace window, and is hard-deleted by the daily purge job afterwards.
+    Gone immediately and for good: the row is deleted and every table that
+    points at it cascades (sessions, posts, messages, follows, blocks…), which
+    also frees the email and handle to sign up with again. The emailed code is
+    the confirmation, so there is no grace window to recover from.
     """
-    now = utcnow()
-    purge_at = now + timedelta(days=ACCOUNT_GRACE_DAYS)
-    user.deleted_at = now
-    user.purge_at = purge_at
-    await revoke_all_sessions(session, user.id)
+    token = await _check_code(session, user, PURPOSE_ACCOUNT_DELETE, code)
+    token.used_at = utcnow()
 
-    # Destructive and irreversible after the window, so it is confirmed in
-    # writing — and that mail is also how someone learns their account was
-    # deleted by a person who should not have had access.
-    await get_mailer().send(
-        messages.account_deleted(
-            to=user.email,
-            name=user.name,
-            purge_at=purge_at,
-            goals_completed=user.goals_completed,
-            best_streak=user.best_streak,
-            xp=user.xp,
+    # Read before the row goes — the confirmation mail still quotes them.
+    to, name = user.email, user.name
+    goals_completed, best_streak, xp = user.goals_completed, user.best_streak, user.xp
+
+    await session.delete(user)
+    await session.flush()
+
+    # Written confirmation, and the way someone learns their account was deleted
+    # by a person who should not have had access. It must never undo a deletion
+    # that has already happened, so a mail failure is logged, not raised.
+    try:
+        await get_mailer().send(
+            messages.account_deleted(
+                to=to,
+                name=name,
+                goals_completed=goals_completed,
+                best_streak=best_streak,
+                xp=xp,
+            )
         )
-    )
-    return purge_at
+    except Exception as exc:
+        log.warning("account deletion confirmation not sent: %s", exc)
 
 
 async def send_welcome(email: str, name: str) -> None:

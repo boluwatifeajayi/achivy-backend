@@ -6,8 +6,6 @@ something the system cannot do. These assert the rules the templates exist to
 follow.
 """
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 
 from app.adapters.email import messages
@@ -26,13 +24,10 @@ RECAP = {
 
 def all_emails():
     return [
-        messages.password_reset(
-            to="maya@hey.com", name="Maya Okonjo", reset_url="achivy://reset?token=abc"
-        ),
+        messages.password_reset(to="maya@hey.com", name="Maya Okonjo", code="482915"),
         messages.account_deleted(
             to="maya@hey.com",
             name="Maya Okonjo",
-            purge_at=datetime.now(UTC) + timedelta(days=30),
             goals_completed=47,
             best_streak=31,
             xp=1840,
@@ -86,23 +81,17 @@ def test_a_preview_line_is_set(email):
     assert "display:none" in email.html
 
 
-def test_reset_email_carries_the_link_as_copyable_text():
-    """No button: the app cannot open a link yet, and a button that does
-    nothing is worse than a link someone can copy. The URL itself stays,
-    because it carries the token — it is the mechanism, not decoration."""
-    email = messages.password_reset(
-        to="maya@hey.com", name="Maya Okonjo", reset_url="achivy://reset?token=abc123"
-    )
+def test_reset_email_carries_the_code_in_both_bodies():
+    email = messages.password_reset(to="maya@hey.com", name="Maya Okonjo", code="482915")
 
-    assert "achivy://reset?token=abc123" in email.html
-    assert "achivy://reset?token=abc123" in email.text
+    assert "482915" in email.html
+    assert "482915" in email.text
+    assert "482915" in email.subject or "reset code" in email.subject
 
 
 def test_reset_email_does_not_offer_notification_settings():
     """A password reset is not something anyone opted into."""
-    email = messages.password_reset(
-        to="maya@hey.com", name="Maya Okonjo", reset_url="achivy://reset?token=abc"
-    )
+    email = messages.password_reset(to="maya@hey.com", name="Maya Okonjo", code="482915")
 
     assert "Notification settings" not in email.html
 
@@ -113,21 +102,20 @@ def test_recap_does_offer_notification_settings():
     assert "Notification settings" in email.html
 
 
-def test_deletion_email_states_the_date_and_what_is_lost():
-    purge_at = datetime(2026, 9, 17, tzinfo=UTC)
-
+def test_deletion_email_says_it_is_final_and_what_was_lost():
     email = messages.account_deleted(
         to="maya@hey.com",
         name="Maya Okonjo",
-        purge_at=purge_at,
         goals_completed=47,
         best_streak=31,
         xp=1840,
     )
 
-    assert "17 September 2026" in email.html
+    assert "permanently deleted" in email.html
+    assert "can be used to sign up again" in email.html
     assert "47 completed tasks" in email.html
     assert "1,840 XP" in email.html, "a raw 1840 reads as a serial number"
+    assert "recover" not in email.html.lower(), "there is no grace window to promise"
 
 
 def test_deletion_email_only_promises_a_reply_when_one_is_possible(monkeypatch):
@@ -136,26 +124,15 @@ def test_deletion_email_only_promises_a_reply_when_one_is_possible(monkeypatch):
 
     monkeypatch.setattr(config.settings, "email_reply_to", "")
     without = messages.account_deleted(
-        to="m@hey.com",
-        name="Maya",
-        purge_at=datetime.now(UTC) + timedelta(days=30),
-        goals_completed=1,
-        best_streak=1,
-        xp=1,
+        to="m@hey.com", name="Maya", goals_completed=1, best_streak=1, xp=1
     )
     monkeypatch.setattr(config.settings, "email_reply_to", "support@achivy.app")
     with_reply = messages.account_deleted(
-        to="m@hey.com",
-        name="Maya",
-        purge_at=datetime.now(UTC) + timedelta(days=30),
-        goals_completed=1,
-        best_streak=1,
-        xp=1,
+        to="m@hey.com", name="Maya", goals_completed=1, best_streak=1, xp=1
     )
 
-    assert "Reply to this email" not in without.html
-    assert "can still be recovered" in without.html
-    assert "Reply to this email" in with_reply.html
+    assert "Reply straight away" not in without.html
+    assert "Reply straight away" in with_reply.html
 
 
 def test_recap_bars_share_a_baseline_and_scale_to_the_peak():
@@ -189,7 +166,7 @@ def test_a_week_with_no_activity_still_renders():
 
 
 def test_a_missing_name_does_not_leave_a_blank():
-    email = messages.password_reset(to="m@hey.com", name="", reset_url="achivy://x")
+    email = messages.password_reset(to="m@hey.com", name="", code="482915")
 
     assert "Hi there," in email.html
 
@@ -213,17 +190,18 @@ def test_a_missing_variable_fails_loudly():
 # --- the flows that send them ---------------------------------------------
 
 
-async def test_deleting_an_account_sends_the_confirmation(client, registered, outbox):
+async def test_deleting_an_account_sends_the_confirmation(
+    client, registered, outbox, delete_account
+):
     """Destructive and irreversible after the window, so it is confirmed in
     writing — and that mail is how someone learns their account was deleted by
     a person who should not have had access."""
-    outbox.clear()  # the signup in the fixture already sent a welcome
-    await client.delete("/v1/account", headers=registered["auth"])
+    await delete_account(registered["auth"])
 
-    assert len(outbox) == 1
-    sent = outbox[0]
+    # The confirmation code goes first; the "has been deleted" mail is the one
+    # sent once the deletion has actually happened.
+    sent = next(e for e in outbox if "has been deleted" in e.subject)
     assert sent.to == "maya@hey.com"
-    assert "scheduled for deletion" in sent.subject
     assert sent.html and sent.text
 
 
@@ -267,7 +245,7 @@ async def test_the_reset_email_now_has_an_html_part(client, registered, outbox):
 
     assert len(outbox) == 1
     assert outbox[0].html, "the reset mail used to be text-only"
-    assert "Choose a new password" in outbox[0].html
+    assert "Your reset code" in outbox[0].html
 
 
 # --- welcome ---------------------------------------------------------------

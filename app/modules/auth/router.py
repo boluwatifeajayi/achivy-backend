@@ -4,6 +4,7 @@ from app.core.deps import CurrentUser, DbSession, client_ip, get_user_by_handle,
 from app.core.errors import ValidationFailed
 from app.modules.auth import service
 from app.modules.auth.schemas import (
+    DeleteAccountIn,
     ForgotPasswordIn,
     HandleAvailableOut,
     LoginIn,
@@ -12,9 +13,10 @@ from app.modules.auth.schemas import (
     ResetPasswordIn,
     SessionOut,
     SignupIn,
+    VerifyResetCodeIn,
     normalise_handle,
 )
-from app.modules.users.schemas import AccountDeletedOut, UserOut
+from app.modules.users.schemas import UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 # /account sits outside /auth in the contract, so it gets its own router.
@@ -147,24 +149,44 @@ async def forgot_password(
     payload: ForgotPasswordIn, request: Request, session: DbSession
 ) -> Response:
     await rate_limit("forgot", client_ip(request), limit=5, window_seconds=900)
-    # 204 whether or not the address exists — the screen says "we'll send a
-    # link" regardless, and doing otherwise leaks membership.
+    # 204 whether or not the address exists — the screen says "we'll email a
+    # code" regardless, and doing otherwise leaks membership.
     await service.start_password_reset(session, payload.email)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_password(payload: ResetPasswordIn, session: DbSession) -> Response:
-    await service.finish_password_reset(session, payload.token, payload.password)
+@router.post("/password/verify", status_code=status.HTTP_204_NO_CONTENT)
+async def verify_reset_code(
+    payload: VerifyResetCodeIn, request: Request, session: DbSession
+) -> Response:
+    await rate_limit("reset", client_ip(request), limit=20, window_seconds=900)
+    await service.verify_password_reset_code(session, payload.email, payload.code)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@account_router.delete(
-    "/account",
-    response_model=AccountDeletedOut,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-async def delete_account(user: CurrentUser, session: DbSession) -> AccountDeletedOut:
-    """Soft-delete now, hard-delete after a 30-day grace window."""
-    purge_at = await service.soft_delete_account(session, user)
-    return AccountDeletedOut(purge_at=purge_at.isoformat())
+@router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    payload: ResetPasswordIn, request: Request, session: DbSession
+) -> Response:
+    await rate_limit("reset", client_ip(request), limit=20, window_seconds=900)
+    await service.finish_password_reset(session, payload.email, payload.code, payload.password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@account_router.post("/account/delete/code", status_code=status.HTTP_204_NO_CONTENT)
+async def request_account_deletion_code(user: CurrentUser, session: DbSession) -> Response:
+    """Step one of deleting an account: emails a one-time code to confirm it."""
+    await rate_limit("delete-code", user.id, limit=5, window_seconds=900)
+    await service.start_account_deletion(session, user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@account_router.post("/account/delete", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    payload: DeleteAccountIn, user: CurrentUser, session: DbSession
+) -> Response:
+    """Permanently deletes the account, immediately. Needs the code from
+    `/account/delete/code`."""
+    await rate_limit("delete", user.id, limit=20, window_seconds=900)
+    await service.delete_account(session, user, payload.code)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

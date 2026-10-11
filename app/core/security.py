@@ -92,6 +92,11 @@ def hash_token(raw: str) -> str:
 
 
 def generate_url_token() -> tuple[str, str]:
-    """Single-use token for password reset links."""
+    """Single-use token for email links."""
     raw = secrets.token_urlsafe(32)
     return raw, hash_token(raw)
+
+
+def generate_otp(digits: int = 6) -> str:
+    """A short numeric code, zero-padded. Drawn from `secrets`, never `random`."""
+    return str(secrets.randbelow(10**digits)).zfill(digits)

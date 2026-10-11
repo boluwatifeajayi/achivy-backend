@@ -164,9 +164,9 @@ async def test_an_old_account_that_is_still_active_is_nudged(client, registered,
     assert isinstance(user, User)
 
 
-async def test_a_deleted_account_is_not_nudged(client, registered, session, pushes):
+async def test_a_deleted_account_is_not_nudged(client, registered, session, pushes, delete_account):
     await put_user_at(session, registered["user"]["id"], 9)
-    await client.delete("/v1/account", headers=registered["auth"])
+    await delete_account(registered["auth"])
 
     result = await run_hourly(client)
 

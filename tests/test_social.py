@@ -285,3 +285,44 @@ async def test_climbs_friends_filter_uses_the_follow_graph(client, registered, t
 
     assert before == []
     assert [c["title"] for c in after] == ["12 books"]
+
+
+async def test_blocked_list_shows_only_who_you_blocked(client, registered, theo):
+    await client.post(f"/v1/users/{theo['user']['id']}/block", headers=registered["auth"])
+
+    mine = (await client.get("/v1/users/blocked", headers=registered["auth"])).json()
+    theirs = (await client.get("/v1/users/blocked", headers=theo["auth"])).json()
+
+    assert [u["id"] for u in mine] == [theo["user"]["id"]]
+    assert theirs == [], "the blocked person must never learn they were blocked"
+
+
+async def test_unblocking_removes_them_from_the_blocked_list(client, registered, theo):
+    await client.post(f"/v1/users/{theo['user']['id']}/block", headers=registered["auth"])
+    await client.delete(f"/v1/users/{theo['user']['id']}/block", headers=registered["auth"])
+
+    assert (await client.get("/v1/users/blocked", headers=registered["auth"])).json() == []
+
+
+async def test_reporting_a_user(client, registered, theo):
+    response = await client.post(
+        f"/v1/users/{theo['user']['id']}/report",
+        json={"reason": "Harassment"},
+        headers=registered["auth"],
+    )
+
+    assert response.status_code == 204
+
+
+async def test_you_cannot_report_yourself_or_a_stranger_id(client, registered):
+    own = await client.post(
+        f"/v1/users/{registered['user']['id']}/report",
+        json={"reason": "x"},
+        headers=registered["auth"],
+    )
+    ghost = await client.post(
+        "/v1/users/not-a-user/report", json={"reason": "x"}, headers=registered["auth"]
+    )
+
+    assert own.status_code == 400
+    assert ghost.status_code == 404

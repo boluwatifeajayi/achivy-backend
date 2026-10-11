@@ -9,6 +9,7 @@ development values and the "memory" adapters would quietly hit real containers.
 """
 
 import os
+import re
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -175,3 +176,20 @@ async def seeded_groups(session):
         )
     await session.commit()
     return [spec["id"] for spec in GROUPS]
+
+
+@pytest.fixture
+def delete_account(client, outbox):
+    """Deletes an account the way the app does — ask for the emailed code, then
+    confirm with it. Returns the confirm response."""
+
+    async def _delete(auth):
+        asked = await client.post("/v1/account/delete/code", headers=auth)
+        assert asked.status_code == 204, asked.text
+        mails = [e for e in outbox if "Confirm deleting" in e.subject]
+        code = re.search(r"^(\d{6})$", mails[-1].text, re.MULTILINE).group(1)
+        response = await client.post("/v1/account/delete", json={"code": code}, headers=auth)
+        assert response.status_code == 204, response.text
+        return response
+
+    return _delete

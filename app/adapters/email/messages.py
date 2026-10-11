@@ -5,7 +5,7 @@ send them do not carry any presentation.
 """
 
 import logging
-from datetime import date, datetime
+from datetime import date
 
 from app.adapters.email.base import Email
 from app.adapters.email.render import first_name, number, render
@@ -20,30 +20,45 @@ TRACK_PX = 52
 MIN_BAR_PX = 6
 
 
-def password_reset(*, to: str, name: str, reset_url: str) -> Email:
+def password_reset(*, to: str, name: str, code: str) -> Email:
     html, text = render(
         "password_reset",
-        subject="Reset your Achivy password",
-        preheader=f"The link expires in {settings.password_reset_ttl_minutes} minutes.",
+        subject="Your Achivy reset code",
+        preheader=(
+            f"Your code is {code}. It expires in {settings.password_reset_ttl_minutes} minutes."
+        ),
         first_name=first_name(name),
         email=to,
-        reset_url=reset_url,
+        code=code,
         expires_minutes=settings.password_reset_ttl_minutes,
     )
-    return Email(to=to, subject="Reset your Achivy password", text=text, html=html)
+    return Email(to=to, subject="Your Achivy reset code", text=text, html=html)
+
+
+def account_delete_code(*, to: str, name: str, code: str) -> Email:
+    html, text = render(
+        "account_delete_code",
+        subject="Confirm deleting your Achivy account",
+        preheader=(
+            f"Your code is {code}. It expires in {settings.password_reset_ttl_minutes} minutes."
+        ),
+        first_name=first_name(name),
+        email=to,
+        code=code,
+        expires_minutes=settings.password_reset_ttl_minutes,
+    )
+    return Email(to=to, subject="Confirm deleting your Achivy account", text=text, html=html)
 
 
 def account_deleted(
-    *, to: str, name: str, purge_at: datetime, goals_completed: int, best_streak: int, xp: int
+    *, to: str, name: str, goals_completed: int, best_streak: int, xp: int
 ) -> Email:
-    purge_date = purge_at.strftime("%-d %B %Y")
     html, text = render(
         "account_deleted",
-        subject="Your Achivy account is scheduled for deletion",
-        preheader=f"Permanently deleted on {purge_date}. Reply before then to undo it.",
+        subject="Your Achivy account has been deleted",
+        preheader="It's gone for good, and your email can be used to sign up again.",
         first_name=first_name(name),
         email=to,
-        purge_date=purge_date,
         goals_completed=number(goals_completed),
         goals_completed_raw=goals_completed,
         best_streak=number(best_streak),
@@ -51,7 +66,7 @@ def account_deleted(
     )
     return Email(
         to=to,
-        subject="Your Achivy account is scheduled for deletion",
+        subject="Your Achivy account has been deleted",
         text=text,
         html=html,
     )

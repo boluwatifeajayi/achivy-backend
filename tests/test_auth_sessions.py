@@ -130,13 +130,15 @@ async def test_logout_twice_is_still_204(client, registered):
 
 
 async def test_protected_route_rejects_a_missing_token(client):
-    response = await client.delete("/v1/account")
+    response = await client.post("/v1/account/delete/code")
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "token_invalid"
 
 
 async def test_protected_route_rejects_a_garbage_token(client):
-    response = await client.delete("/v1/account", headers={"Authorization": "Bearer not-a-jwt"})
+    response = await client.post(
+        "/v1/account/delete/code", headers={"Authorization": "Bearer not-a-jwt"}
+    )
 
     assert response.status_code == 401

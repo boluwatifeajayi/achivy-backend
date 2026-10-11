@@ -14,6 +14,7 @@ from app.modules.social.schemas import (
     NudgeIn,
     NudgeOut,
     ProfileOut,
+    ReportUserIn,
 )
 from app.modules.users.schemas import UserOut
 
@@ -51,6 +52,13 @@ async def list_following(
     a test — see TASKS.md Phase 6.
     """
     found = await service.following(session, user.id, limit=limit)
+    return [UserOut.from_user(u, viewer=user) for u in found]
+
+
+@router.get("/users/blocked", response_model=list[UserOut])
+async def list_blocked(user: CurrentUser, session: DbSession) -> list[UserOut]:
+    """People the viewer has blocked, so a block can be undone from Settings."""
+    found = await service.blocked_users(session, user)
     return [UserOut.from_user(u, viewer=user) for u in found]
 
 
@@ -176,6 +184,14 @@ async def nudge_user(
 @router.post("/users/{user_id}/block", status_code=status.HTTP_204_NO_CONTENT)
 async def block_user(user_id: str, user: CurrentUser, session: DbSession) -> Response:
     await service.block(session, user, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/users/{user_id}/report", status_code=status.HTTP_204_NO_CONTENT)
+async def report_user(
+    user_id: str, payload: ReportUserIn, user: CurrentUser, session: DbSession
+) -> Response:
+    await service.report_user(session, user, user_id, payload.reason)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_seconds: int = 900
     refresh_token_ttl_days: int = 60
-    password_reset_ttl_minutes: int = 60
+    password_reset_ttl_minutes: int = 15
     password_min_length: int = 8
     contact_match_hash_salt: str = ""
 
@@ -91,7 +91,6 @@ class Settings(BaseSettings):
     # Staging safety valve: send every message to one inbox instead of to real
     # people. Empty in production.
     email_sandbox_redirect: str = ""
-    password_reset_link_template: str = "achivy://reset-password?token={token}"
 
     # -- social sign-in ---------------------------------------------------
     # Native flows verify against the provider's public JWKS, so there is no

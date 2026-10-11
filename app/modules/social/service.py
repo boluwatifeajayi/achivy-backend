@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.database import utcnow
 from app.core.errors import AppError, NotFound, RateLimited, ValidationFailed
 from app.core.events import bus
-from app.modules.social.models import Block, Follow, FollowRequest, Nudge
+from app.modules.social.models import Block, Follow, FollowRequest, Nudge, UserReport
 from app.modules.users.models import User, UserSettings
 
 log = logging.getLogger(__name__)
@@ -246,6 +246,27 @@ async def block(session: AsyncSession, viewer: User, target_id: str) -> None:
     )
     if existing.scalar_one_or_none() is None:
         session.add(Block(blocker_id=viewer.id, blocked_id=target_id))
+    await session.flush()
+
+
+async def blocked_users(session: AsyncSession, viewer: User) -> list[User]:
+    """People *you* blocked — not people who blocked you, who must never learn
+    that they were. Newest block first."""
+    result = await session.execute(
+        select(User)
+        .join(Block, Block.blocked_id == User.id)
+        .where(Block.blocker_id == viewer.id, User.deleted_at.is_(None))
+        .order_by(Block.created_at.desc())
+    )
+    return list(result.scalars())
+
+
+async def report_user(session: AsyncSession, viewer: User, target_id: str, reason: str) -> None:
+    if target_id == viewer.id:
+        raise ValidationFailed("You cannot report yourself.")
+    if await session.get(User, target_id) is None:
+        raise NotFound("That person no longer exists.")
+    session.add(UserReport(reporter_id=viewer.id, reported_id=target_id, reason=reason.strip()))
     await session.flush()
 
 

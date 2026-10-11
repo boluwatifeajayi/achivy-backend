@@ -56,9 +56,41 @@ class ForgotPasswordIn(Schema):
     email: EmailStr
 
 
+def _clean_code(value: str) -> str:
+    code = value.strip().replace(" ", "")
+    if not (code.isdigit() and len(code) == 6):
+        raise ValueError("Enter the 6-digit code from your email.")
+    return code
+
+
+class DeleteAccountIn(Schema):
+    code: str
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        return _clean_code(v)
+
+
+class VerifyResetCodeIn(Schema):
+    email: EmailStr
+    code: str
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        return _clean_code(v)
+
+
 class ResetPasswordIn(Schema):
-    token: str
+    email: EmailStr
+    code: str
     password: str
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        return _clean_code(v)
 
     @field_validator("password")
     @classmethod

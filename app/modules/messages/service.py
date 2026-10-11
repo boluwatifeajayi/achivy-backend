@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,7 @@ from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.core.events import bus
 from app.core.pagination import decode_cursor, encode_cursor
 from app.modules.messages.models import Conversation, ConversationParticipant, Message
-from app.modules.social.service import is_blocked_either_way
+from app.modules.social.service import blocked_ids, is_blocked_either_way
 from app.modules.users.models import User
 
 log = logging.getLogger(__name__)
@@ -151,6 +151,7 @@ async def inbox(session: AsyncSession, viewer: User) -> list[tuple[Conversation,
             .order_by(
                 Conversation.last_message_at.desc().nulls_last(),
                 Conversation.created_at.desc(),
+                Conversation.id.desc(),
             )
         )
     ).all()
@@ -177,7 +178,7 @@ async def send(
     post_id: str | None,
     client_id: str | None,
 ) -> Message:
-    conversation, _ = await assert_participant(session, conversation_id, viewer)
+    conversation, sender_row = await assert_participant(session, conversation_id, viewer)
 
     if conversation.kind == "direct" and conversation.pair_key:
         a, b = conversation.pair_key.split(":")
@@ -240,6 +241,11 @@ async def send(
     for row in others:
         row.unread_count += 1
 
+    # Replying means you've seen everything before it. Without this a thread
+    # you'd left unread keeps its counter — and its dot — after you answer.
+    sender_row.unread_count = 0
+    sender_row.last_read_at = now
+
     await session.flush()
 
     await bus.emit(
@@ -264,6 +270,13 @@ async def history(
     conversation, _ = await assert_participant(session, conversation_id, viewer)
 
     conditions = [Message.conversation_id == conversation_id]
+    # A direct thread with a blocked person is already gone; in a group they're
+    # still a member, so their messages are filtered out for the blocker (and
+    # for the person they blocked, since a block is invisible both ways).
+    if conversation.kind == "group":
+        hidden = await blocked_ids(session, viewer.id)
+        if hidden:
+            conditions.append(Message.sender_id.not_in(hidden))
     after = decode_cursor(cursor)
     if after is not None:
         sent_at, message_id = after
@@ -320,6 +333,28 @@ async def mark_read(
     session: AsyncSession, viewer: User, conversation_id: str, up_to_message_id: str | None
 ) -> None:
     _, row = await assert_participant(session, conversation_id, viewer)
-    row.unread_count = 0
-    row.last_read_at = utcnow()
+    now = utcnow()
+
+    # Reading "up to" a message must not swallow ones that arrived after it —
+    # a client that marks the newest message it had loaded, while another
+    # landed in flight, would otherwise lose that unread. No (or an unknown)
+    # message id means everything.
+    anchor = await session.get(Message, up_to_message_id) if up_to_message_id else None
+    if anchor is not None and anchor.conversation_id == conversation_id:
+        later = await session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.sender_id != viewer.id,
+                or_(
+                    Message.sent_at > anchor.sent_at,
+                    and_(Message.sent_at == anchor.sent_at, Message.id > anchor.id),
+                ),
+            )
+        )
+        row.unread_count = min(row.unread_count, later or 0)
+    else:
+        row.unread_count = 0
+    row.last_read_at = now
     await session.flush()

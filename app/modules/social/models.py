@@ -76,3 +76,20 @@ class Nudge(Base, TimestampMixin):
     )
     tone: Mapped[str] = mapped_column(String(20), nullable=False)
     note: Mapped[str | None] = mapped_column(String(280))
+
+
+class UserReport(Base, TimestampMixin):
+    """A person reported for abuse — also how a direct message is reported, since
+    the message is the reporter's evidence and the sender is who gets reviewed.
+    Required alongside blocking for App Store review of user-generated content."""
+
+    __tablename__ = "user_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    reporter_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    reported_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    reason: Mapped[str] = mapped_column(String(120), nullable=False)
