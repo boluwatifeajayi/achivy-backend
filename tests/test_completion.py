@@ -391,3 +391,72 @@ async def test_scheduled_on_is_present_everywhere_a_task_is_returned(client, reg
     assert "scheduledOn" in today["tasks"][0]
     assert "scheduledOn" in patched
     assert "scheduledOn" in completed["task"]
+
+
+async def _upload(client, auth):
+    return (
+        await client.post(
+            "/v1/media/proof",
+            files={"file": ("proof.jpg", photo(), "image/jpeg")},
+            headers=auth,
+        )
+    ).json()
+
+
+async def test_a_photo_on_an_unshared_task_still_reaches_the_profile_but_not_the_feed(
+    client, registered
+):
+    uploaded = await _upload(client, registered["auth"])
+    task = await make_task(client, registered["auth"], requiresProof=True, shareToFeed=False)
+
+    body = (
+        await complete(client, registered["auth"], task["id"], mediaId=uploaded["mediaId"])
+    ).json()
+
+    assert body["post"] is not None
+    assert body["post"]["photoUrl"] == uploaded["url"]
+
+    me = registered["user"]["id"]
+    profile = (
+        await client.get(f"/v1/users/{me}/posts?filter=proof", headers=registered["auth"])
+    ).json()
+    assert [i["post"]["id"] for i in profile["data"]] == [body["post"]["id"]]
+
+    for scope in ("friends", "everyone"):
+        feed = (await client.get(f"/v1/feed?scope={scope}", headers=registered["auth"])).json()
+        assert feed["data"] == [], f"an unshared photo must stay out of the {scope} feed"
+
+
+async def test_a_shared_photo_is_in_both(client, registered):
+    uploaded = await _upload(client, registered["auth"])
+    task = await make_task(client, registered["auth"], requiresProof=True)
+
+    body = (
+        await complete(client, registered["auth"], task["id"], mediaId=uploaded["mediaId"])
+    ).json()
+
+    me = registered["user"]["id"]
+    profile = (
+        await client.get(f"/v1/users/{me}/posts?filter=proof", headers=registered["auth"])
+    ).json()
+    feed = (await client.get("/v1/feed?scope=everyone", headers=registered["auth"])).json()
+    assert [i["post"]["id"] for i in profile["data"]] == [body["post"]["id"]]
+    assert [i["post"]["id"] for i in feed["data"]] == [body["post"]["id"]]
+
+
+async def test_followers_are_not_told_about_an_unshared_photo(client, registered, signup_payload):
+    fan = (
+        await client.post(
+            "/v1/auth/signup",
+            json=signup_payload(email="fan@hey.com", name="Fan", handle="fanny"),
+        )
+    ).json()
+    fan_auth = {"Authorization": f"Bearer {fan['accessToken']}"}
+    await client.post(f"/v1/users/{registered['user']['id']}/follow", headers=fan_auth)
+
+    uploaded = await _upload(client, registered["auth"])
+    task = await make_task(client, registered["auth"], requiresProof=True, shareToFeed=False)
+    await complete(client, registered["auth"], task["id"], mediaId=uploaded["mediaId"])
+
+    inbox = (await client.get("/v1/notifications", headers=fan_auth)).json()
+    assert [n for n in inbox["data"] if n["type"] == "friend_completed"] == []

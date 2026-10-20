@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TimestampMixin
@@ -28,6 +28,12 @@ class Post(Base, TimestampMixin):
     caption: Mapped[str | None] = mapped_column(String(280))
     category: Mapped[str] = mapped_column(String(20), nullable=False)
     audience: Mapped[str] = mapped_column(String(20), default="friends", nullable=False)
+    # Whether this shows up in feeds. A proof photo always becomes a post so it
+    # lands on the author's profile Proof grid, but a task with "share to feed"
+    # switched off keeps it out of everyone's feed.
+    in_feed: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
 
     photo_url: Mapped[str | None] = mapped_column(Text)
     photo_blurhash: Mapped[str | None] = mapped_column(String(60))

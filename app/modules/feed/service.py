@@ -60,7 +60,7 @@ async def feed(
         # gating on it here left this scope permanently empty.
         author_filter = true()
 
-    conditions = [Post.deleted_at.is_(None), author_filter]
+    conditions = [Post.deleted_at.is_(None), Post.in_feed.is_(True), author_filter]
     if hidden:
         conditions.append(Post.author_id.not_in(hidden))
 
@@ -385,6 +385,7 @@ async def feed_for_authors(
     limit: int,
     *,
     photos_only: bool = False,
+    include_unshared: bool = False,
 ) -> dict:
     """Same keyset query as the main feed, scoped to a fixed set of authors.
 
@@ -392,6 +393,10 @@ async def feed_for_authors(
     grid that fetched mixed pages and dropped the text-only rows would return
     short pages — sometimes empty ones, with `nextCursor` still set — and an
     infinite scroll cannot tell that apart from the end of the list.
+
+    `include_unshared` is for one person's own profile timeline: a proof photo
+    from a task that wasn't shared to the feed still belongs on their Proof grid.
+    Every other caller (a group's feed) leaves it off.
 
     Posts past PROOF_RETENTION_DAYS have had `photo_url` nulled by the
     retention job, so they fall out of this filter on their own and the grid
@@ -402,6 +407,8 @@ async def feed_for_authors(
 
     hidden = await blocked_ids(session, viewer.id)
     conditions = [Post.deleted_at.is_(None), Post.author_id.in_(set(authors))]
+    if not include_unshared:
+        conditions.append(Post.in_feed.is_(True))
     if photos_only:
         conditions.append(Post.photo_url.is_not(None))
     if hidden:

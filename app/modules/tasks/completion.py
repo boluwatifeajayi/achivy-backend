@@ -116,11 +116,14 @@ async def complete_task(
     # --- feed -----------------------------------------------------------
     settings_row = await get_settings_row(session, user)
     post = None
-    if task.share_to_feed:
-        # A user who turned off shareProofToFeed still gets the post, just
-        # without the photo. Dropping the post entirely would silently lose
-        # the completion from their own feed.
-        include_photo = media is not None and settings_row.share_proof_to_feed
+    # A user who turned off shareProofToFeed still gets the post, just without
+    # the photo. Dropping the post entirely would silently lose the completion
+    # from their own feed.
+    include_photo = media is not None and settings_row.share_proof_to_feed
+    # A proof photo always becomes a post, so it lands on the profile Proof grid
+    # whether or not the task was set to share. `in_feed` is what keeps an
+    # unshared one out of everybody's feed.
+    if task.share_to_feed or include_photo:
         post = Post(
             author_id=user.id,
             task_id=task.id,
@@ -130,6 +133,7 @@ async def complete_task(
             caption=(caption or "").strip()[:280] or task.title,
             category=task.category,
             audience=audience,
+            in_feed=task.share_to_feed,
             photo_url=media.url if include_photo else None,
             photo_blurhash=media.blurhash if include_photo else None,
             author_streak=streak["current"],
@@ -195,7 +199,8 @@ async def complete_task(
         "task.completed",
         session=session,
         actor_id=user.id,
-        post_id=post.id if post else None,
+        # Followers are only told about posts that are actually in the feed.
+        post_id=post.id if post and post.in_feed else None,
         title=task.title,
         badges=badges,
         streak=streak["current"],

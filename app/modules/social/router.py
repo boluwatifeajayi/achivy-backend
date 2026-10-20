@@ -103,7 +103,13 @@ async def list_user_posts(
 
     await service.visible_user(session, user, user_id)
     page = await feed_service.feed_for_authors(
-        session, user, [user_id], cursor, limit, photos_only=filter == "proof"
+        session,
+        user,
+        [user_id],
+        cursor,
+        limit,
+        photos_only=filter == "proof",
+        include_unshared=True,
     )
     return FeedPage(
         data=[
