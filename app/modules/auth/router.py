@@ -4,12 +4,14 @@ from app.core.deps import CurrentUser, DbSession, client_ip, get_user_by_handle,
 from app.core.errors import ValidationFailed
 from app.modules.auth import service
 from app.modules.auth.schemas import (
+    ConfirmAccountDeletionIn,
     DeleteAccountIn,
     ForgotPasswordIn,
     HandleAvailableOut,
     LoginIn,
     OAuthIn,
     RefreshIn,
+    RequestAccountDeletionIn,
     ResetPasswordIn,
     SessionOut,
     SignupIn,
@@ -189,4 +191,26 @@ async def delete_account(
     `/account/delete/code`."""
     await rate_limit("delete", user.id, limit=20, window_seconds=900)
     await service.delete_account(session, user, payload.code)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@account_router.post("/account/delete/request", status_code=status.HTTP_204_NO_CONTENT)
+async def request_account_deletion_by_email(
+    payload: RequestAccountDeletionIn, request: Request, session: DbSession
+) -> Response:
+    """Public — the Delete account page on the website, for people who no longer
+    have the app. Emails a one-time code. `204` whether or not the address has
+    an account, so it can't be used to find out who does."""
+    await rate_limit("delete-request", client_ip(request), limit=5, window_seconds=900)
+    await service.start_account_deletion_by_email(session, payload.email)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@account_router.post("/account/delete/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_account_deletion_by_email(
+    payload: ConfirmAccountDeletionIn, request: Request, session: DbSession
+) -> Response:
+    """Public — spends the emailed code and permanently deletes the account."""
+    await rate_limit("delete-confirm", client_ip(request), limit=20, window_seconds=900)
+    await service.delete_account_by_email(session, payload.email, payload.code)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -194,3 +194,127 @@ async def test_access_token_stops_working_after_deletion(client, registered, out
     response = await client.post("/v1/account/delete/code", headers=registered["auth"])
 
     assert response.status_code == 401
+
+
+# --- the public web page: no app, no session ------------------------------
+
+
+async def _ask_by_email(client, outbox, email):
+    outbox.clear()
+    response = await client.post("/v1/account/delete/request", json={"email": email})
+    assert response.status_code == 204
+    return _code_from(outbox)
+
+
+async def test_the_web_page_emails_a_code_with_no_session(client, registered, outbox):
+    outbox.clear()
+    response = await client.post("/v1/account/delete/request", json={"email": registered["email"]})
+
+    assert response.status_code == 204
+    assert len(outbox) == 1
+    assert outbox[0].to == registered["email"]
+
+
+async def test_the_web_page_is_silent_about_unknown_addresses(client, outbox):
+    outbox.clear()
+    response = await client.post("/v1/account/delete/request", json={"email": "ghost@hey.com"})
+
+    assert response.status_code == 204
+    assert outbox == [], "no email, and no difference in the response"
+
+
+async def test_the_web_page_deletes_the_account_with_the_code(
+    client, registered, outbox, session, signup_payload
+):
+    from app.modules.users.models import User
+
+    code = await _ask_by_email(client, outbox, registered["email"])
+
+    response = await client.post(
+        "/v1/account/delete/confirm", json={"email": registered["email"], "code": code}
+    )
+
+    assert response.status_code == 204
+    assert await session.get(User, registered["user"]["id"]) is None
+    assert (await client.post("/v1/auth/signup", json=signup_payload())).status_code == 201
+
+
+async def test_a_wrong_code_on_the_web_page_deletes_nothing(client, registered, outbox):
+    code = await _ask_by_email(client, outbox, registered["email"])
+    wrong = "000000" if code != "000000" else "111111"
+
+    response = await client.post(
+        "/v1/account/delete/confirm", json={"email": registered["email"], "code": wrong}
+    )
+
+    assert response.status_code == 401
+    still = await client.post(
+        "/v1/auth/login", json={"email": registered["email"], "password": registered["password"]}
+    )
+    assert still.status_code == 200
+
+
+async def test_an_unknown_address_looks_like_a_wrong_code(client, registered, outbox):
+    code = await _ask_by_email(client, outbox, registered["email"])
+
+    ghost = await client.post(
+        "/v1/account/delete/confirm", json={"email": "ghost@hey.com", "code": code}
+    )
+    wrong = await client.post(
+        "/v1/account/delete/confirm",
+        json={"email": registered["email"], "code": "000000" if code != "000000" else "111111"},
+    )
+
+    assert ghost.status_code == wrong.status_code == 401
+    assert ghost.json() == wrong.json()
+
+
+async def test_five_wrong_guesses_lock_the_web_code(client, registered, outbox):
+    code = await _ask_by_email(client, outbox, registered["email"])
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        await client.post(
+            "/v1/account/delete/confirm", json={"email": registered["email"], "code": wrong}
+        )
+
+    response = await client.post(
+        "/v1/account/delete/confirm", json={"email": registered["email"], "code": code}
+    )
+
+    assert response.status_code == 401
+
+
+async def test_a_reset_code_cannot_delete_through_the_web_page(client, registered, outbox):
+    await client.post("/v1/auth/password/forgot", json={"email": registered["email"]})
+    resets = [e for e in outbox if "reset code" in e.subject]
+    code = re.search(r"^(\d{6})$", resets[-1].text, re.MULTILINE).group(1)
+
+    response = await client.post(
+        "/v1/account/delete/confirm", json={"email": registered["email"], "code": code}
+    )
+
+    assert response.status_code == 401
+
+
+async def test_deleting_removes_the_photos_from_storage(client, registered, outbox, session):
+    from sqlalchemy import select
+
+    from app.adapters.storage import get_storage
+    from app.modules.media.models import MediaObject
+    from tests.test_completion import photo
+
+    uploaded = (
+        await client.post(
+            "/v1/media/proof",
+            files={"file": ("p.jpg", photo(), "image/jpeg")},
+            headers=registered["auth"],
+        )
+    ).json()
+    path = (
+        await session.execute(select(MediaObject.path).where(MediaObject.id == uploaded["mediaId"]))
+    ).scalar_one()
+    assert await get_storage().exists(path), "the photo is stored before deletion"
+
+    await _delete_with_code(client, registered, outbox)
+
+    assert not await get_storage().exists(path), "and gone from storage afterwards"

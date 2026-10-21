@@ -319,27 +319,43 @@ async def handle_suggestions(session: AsyncSession, handle: str) -> list[str]:
     return [c for c in candidates if c not in taken][:3]
 
 
-async def delete_account(session: AsyncSession, user: User, code: str) -> None:
-    """The Danger Zone row in Settings.
+async def _erase_account(session: AsyncSession, user: User) -> None:
+    """Deletes the account for good — shared by the in-app and web flows.
 
-    Gone immediately and for good: the row is deleted and every table that
-    points at it cascades (sessions, posts, messages, follows, blocks…), which
-    also frees the email and handle to sign up with again. The emailed code is
-    the confirmation, so there is no grace window to recover from.
+    The row goes and every table that points at it cascades (sessions, posts,
+    messages, follows, blocks…), which also frees the email and handle. The
+    person's photos are removed from storage too, rather than left for the
+    bucket's lifecycle rule to collect weeks later, so "deleted" means deleted.
     """
-    token = await _check_code(session, user, PURPOSE_ACCOUNT_DELETE, code)
-    token.used_at = utcnow()
+    from app.adapters.storage import get_storage
+    from app.modules.media.models import MediaObject
 
     # Read before the row goes — the confirmation mail still quotes them.
     to, name = user.email, user.name
     goals_completed, best_streak, xp = user.goals_completed, user.best_streak, user.xp
 
+    paths = list(
+        (
+            await session.execute(select(MediaObject.path).where(MediaObject.owner_id == user.id))
+        ).scalars()
+    )
+
     await session.delete(user)
     await session.flush()
 
+    # After the row is gone, and best effort: a storage hiccup must never undo a
+    # deletion that has already happened. Anything missed is still collected by
+    # the bucket lifecycle rule.
+    storage = get_storage()
+    for path in paths:
+        try:
+            await storage.delete(path)
+        except Exception as exc:
+            log.warning("could not delete %s after account deletion: %s", path, exc)
+
     # Written confirmation, and the way someone learns their account was deleted
-    # by a person who should not have had access. It must never undo a deletion
-    # that has already happened, so a mail failure is logged, not raised.
+    # by a person who should not have had access. Same rule: a mail failure is
+    # logged, not raised.
     try:
         await get_mailer().send(
             messages.account_deleted(
@@ -352,6 +368,32 @@ async def delete_account(session: AsyncSession, user: User, code: str) -> None:
         )
     except Exception as exc:
         log.warning("account deletion confirmation not sent: %s", exc)
+
+
+async def delete_account(session: AsyncSession, user: User, code: str) -> None:
+    """The Danger Zone row in Settings. The emailed code is the confirmation, so
+    there is no grace window to recover from."""
+    token = await _check_code(session, user, PURPOSE_ACCOUNT_DELETE, code)
+    token.used_at = utcnow()
+    await _erase_account(session, user)
+
+
+async def start_account_deletion_by_email(session: AsyncSession, email: str) -> None:
+    """The public web page: someone who can't open the app asks for a code by
+    email. Always silent about whether the address has an account."""
+    user = await get_user_by_email(session, email)
+    if user is None or not user.is_active:
+        return
+    await start_account_deletion(session, user)
+
+
+async def delete_account_by_email(session: AsyncSession, email: str, code: str) -> None:
+    """Confirms a web deletion. Possession of the inbox is the identity check,
+    exactly as for a password reset; every failure reads the same."""
+    user = await get_user_by_email(session, email)
+    if user is None or not user.is_active:
+        raise TokenInvalid("That code isn't right, or it has expired. Ask for a new one.")
+    await delete_account(session, user, code)
 
 
 async def send_welcome(email: str, name: str) -> None:

@@ -468,6 +468,17 @@ address, wrong, expired and locked codes all return the same `401 token_invalid`
 Signed in. Emails a 6-digit one-time code (15-minute expiry) to the account address to confirm a
 deletion. `204`. Rate-limited.
 
+### `POST /account/delete/request` · public
+
+Body `{ email }`. For the website's Delete account page — people who no longer have the app. Emails a
+6-digit code. Always `204`, whether or not the address has an account. Rate-limited per IP.
+
+### `POST /account/delete/confirm` · public
+
+Body `{ email, code }`. Spends the code and permanently deletes the account, exactly like
+`POST /account/delete` (including removing the person's photos from storage). `204`. An unknown
+address, wrong, expired or locked code all return the same `401 token_invalid`.
+
 ### `POST /account/delete`
 
 Body `{ code }`. Permanently deletes the account **immediately** — the user row and everything that

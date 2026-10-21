@@ -63,6 +63,20 @@ def _clean_code(value: str) -> str:
     return code
 
 
+class RequestAccountDeletionIn(Schema):
+    email: EmailStr
+
+
+class ConfirmAccountDeletionIn(Schema):
+    email: EmailStr
+    code: str
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        return _clean_code(v)
+
+
 class DeleteAccountIn(Schema):
     code: str
 
