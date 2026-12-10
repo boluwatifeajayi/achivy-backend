@@ -1,7 +1,6 @@
 .env
 .env.*
 !.env.example
-!.env.dev
 docker-compose.override.yml
 .venv/
 var/
@@ -18,3 +17,7 @@ __pycache__/
 achivy_*.txt
 gcp*.txt
 secrets/
+
+# Ignore misspelled environment files too.
+.emv
+.emv.*
