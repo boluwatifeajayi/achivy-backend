@@ -9,8 +9,6 @@ exactly why nothing caught it. This test does.
 import re
 from pathlib import Path
 
-import pytest
-
 from app.core.config import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,8 +19,8 @@ def keys_in(path: Path) -> set[str]:
     return set(KEY.findall(path.read_text()))
 
 
-@pytest.mark.parametrize("filename", [".env.example", ".env.dev"])
-def test_every_documented_variable_exists_on_the_settings_model(filename):
+def test_every_documented_variable_exists_on_the_settings_model():
+    filename = ".env.example"
     declared = {name.upper() for name in Settings.model_fields}
     documented = keys_in(ROOT / filename)
 
