@@ -14,7 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         # Later files win. /secrets/env is the production mount; .env.dev is
-        # committed development config; .env is a local, gitignored override.
+        # local, gitignored development config; .env is a local override.
         env_file=("/secrets/env", ".env.dev", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",

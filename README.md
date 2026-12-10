@@ -74,6 +74,7 @@ Push timing is evaluated in each user's own local time.
 Requires Docker. Nothing else — no local Python, no cloud account.
 
 ```bash
+cp .env.example .env.dev # create your local development configuration
 make up      # start postgres, mailpit, fake-gcs and the api
 make migrate # apply migrations
 make smoke   # curl /health
@@ -154,8 +155,12 @@ credentials that arrive with the mobile build.
 | File | Purpose |
 |---|---|
 | `.env.example` | documented template of every variable |
-| `.env.dev` | committed development config, no real secrets |
+| `.env.dev` | local development config, gitignored |
 | `.env` | your local overrides, gitignored |
 | `/secrets/env` | in production: one mounted Secret Manager secret |
 
 Later files win, so a value in `.env` overrides `.env.dev`.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
