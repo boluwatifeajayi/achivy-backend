@@ -16,6 +16,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+# Job endpoint tests must not depend on a developer's ignored env file.
+os.environ["INTERNAL_JOB_TOKEN"] = "dev-job-token"
 os.environ["APP_ENV"] = "test"
 os.environ["STORAGE_BACKEND"] = "memory"
 os.environ["EMAIL_BACKEND"] = "console"
