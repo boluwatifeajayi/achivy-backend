@@ -1,5 +1,6 @@
 """End-to-end check against the deployed service.
 
+    export SMOKE_EMAIL=... SMOKE_PASSWORD=...          # the main account
     python3 scripts/prod_smoke.py                      # happy paths + edges
     BASE=http://localhost:8080/v1 python3 scripts/prod_smoke.py
 
@@ -22,6 +23,14 @@ import urllib.request
 import uuid
 
 BASE = os.environ.get("BASE", "https://achivy-api-649643871852.us-central1.run.app/v1")
+
+
+def require_env(name):
+    value = os.environ.get(name)
+    if not value:
+        sys.exit(f"{name} is not set; it is the login for the main smoke account")
+    return value
+
 
 passed: list[str] = []
 failed: list[str] = []
@@ -106,10 +115,10 @@ section("Accounts")
 stamp = int(time.time())
 
 BOLU = {
-    "email": "boluaj16@gmail.com",
+    "email": require_env("SMOKE_EMAIL"),
     "name": "Bolu Ajayi",
     "handle": "bolu",
-    "password": "Bolu@123",
+    "password": require_env("SMOKE_PASSWORD"),
     "agreedToTerms": True,
 }
 FRIEND = {
