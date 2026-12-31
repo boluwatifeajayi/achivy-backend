@@ -86,7 +86,7 @@ deploy: ## Deploy to Cloud Run (needs gcloud auth)
 	./scripts/deploy.sh
 
 prod-smoke: ## Run the end-to-end check against the deployed service
-	$(COMPOSE) run --rm --no-deps api python scripts/prod_smoke.py
+	$(COMPOSE) run --rm --no-deps -e SMOKE_EMAIL -e SMOKE_PASSWORD api python scripts/prod_smoke.py
 
 smoke: ## Curl the health endpoint
 	@curl -s -w '\nHTTP %{http_code} in %{time_total}s\n' http://localhost:8080/health

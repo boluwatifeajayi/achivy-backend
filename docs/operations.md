@@ -106,8 +106,10 @@ make psql      # a shell instead, against the local database
 ## Checking the whole thing works
 
 ```bash
-make prod-smoke
+SMOKE_EMAIL=... SMOKE_PASSWORD=... make prod-smoke
 ```
+
+Both belong to the test account the checks sign in with.
 
 166 assertions against the deployed service: two accounts, every main feature,
 then the edges — wrong owners, replays, oversized and mistyped uploads,
