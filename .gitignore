@@ -21,3 +21,8 @@ secrets/
 # Ignore misspelled environment files too.
 .emv
 .emv.*
+
+# Test coverage data
+.coverage
+.coverage.*
+htmlcov/
